@@ -372,6 +372,32 @@ def test_template_lookup_behavior(template: str, has_lookup: bool) -> None:
         )
 
 
+def test_template_renders_vars_holding_templates() -> None:
+    """A var holding a template reaches the template as its rendered value (#5232)."""
+    result = utils.template(
+        basedir=Path("/base/dir"),
+        value="{{ dict(_pairs | map('split', '=', 1)) }}",
+        variables={"_pairs": "{{ ['a=b'] }}"},
+        fail_on_error=True,
+    )
+    assert result == {"a": "b"}
+
+
+def test_template_does_not_run_lookups_in_vars(tmp_path: Path) -> None:
+    """A lookup in a var stays unrendered, so linting never runs it."""
+    ansible_version = get_deps_versions().get("ansible-core")
+    if not ansible_version or ansible_version < Version("2.19"):
+        pytest.skip("Older ansible-core renders vars itself, lookups included")
+    probe = tmp_path / "probe"
+    utils.template(
+        basedir=tmp_path,
+        value="{{ _value }}",
+        variables={"_value": f"{{{{ lookup('pipe', 'touch {probe}') }}}}"},
+        fail_on_error=False,
+    )
+    assert not probe.exists()
+
+
 def test_task_to_str_unicode() -> None:
     """Ensure that extracting messages from tasks preserves Unicode."""
     task = utils.Task({"fail": {"msg": "unicode é ô à"}}, filename="filename.yml")
