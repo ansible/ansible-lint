@@ -269,6 +269,25 @@ def load_yaml_formatting_fixtures(fixture_filename: str) -> tuple[str, str, str]
             None,
             id="multi-hash-missing-space",
         ),
+        # blank line after a flow-style value must be preserved
+        pytest.param(
+            "---\nk1: [1]\n\nk2: 2\n",
+            "---\nk1: [1]\n\nk2: 2\n",
+            (1, 1),
+            id="blank-line-after-flow-value",
+        ),
+        pytest.param(
+            "---\nk1: [1]\n\n\nk2: 2\n",
+            "---\nk1: [1]\n\nk2: 2\n",
+            (1, 1),
+            id="blank-lines-after-flow-value-collapsed",
+        ),
+        pytest.param(
+            "---\nx:\n  - [1]\n\n  - [2]\n",
+            "---\nx:\n  - [1]\n\n  - [2]\n",
+            (1, 1),
+            id="blank-line-between-flow-seq-items",
+        ),
     ),
 )
 def test_fmt(before: str, after: str, version: tuple[int, int] | None) -> None:
@@ -1130,6 +1149,82 @@ def test_formatted_yaml_anchor_indentation() -> None:
     assert "            name: my_name" not in output_anchor
 
 
+@pytest.mark.parametrize(
+    "yaml_text",
+    (
+        pytest.param(
+            """---
+- &my_anchor
+  name: my_name
+- <<: *my_anchor
+  name: other_name
+""",
+            id="root-sequence",
+        ),
+        pytest.param(
+            """---
+- name: Play
+  tasks:
+    - &TASK
+      name: Record
+      ansible.builtin.debug:
+        msg: x
+    - *TASK
+""",
+            id="sequence-in-mapping-in-root-sequence",
+        ),
+        pytest.param(
+            """---
+key:
+  - &anchor
+    x: 1
+    y: 2
+  - *anchor
+""",
+            id="sequence-in-root-mapping",
+        ),
+        pytest.param(
+            """---
+key:
+  - &anchor
+    - 1
+    - 2
+  - *anchor
+""",
+            id="anchored-sequence",
+        ),
+        pytest.param(
+            """---
+key:
+  - &anchor |
+    line1
+    line2
+  - *anchor
+""",
+            id="anchored-block-scalar",
+        ),
+        pytest.param(
+            """---
+- name: Play
+  tasks:
+    - block:
+        - &TASK
+          name: Record
+          ansible.builtin.debug:
+            msg: x
+        - *TASK
+""",
+            id="deeply-nested-sequence",
+        ),
+    ),
+)
+def test_formatted_yaml_anchor_in_nested_sequence_indentation(yaml_text: str) -> None:
+    """Verify that anchored mappings in nested sequences keep their indentation (#5254)."""
+    yaml = ansiblelint.yaml_utils.FormattedYAML()
+
+    assert yaml.dumps(yaml.load(yaml_text)) == yaml_text
+
+
 def test_formatted_yaml_fix_comment_spaces_enabled() -> None:
     """Verify that comment spacing is fixed when fix_comment_spaces=True."""
     yaml = ansiblelint.yaml_utils.FormattedYAML(fix_comment_spaces=True)
@@ -1165,3 +1260,24 @@ def test_formatted_yaml_fix_comment_spaces_disabled() -> None:
     # Negative: the fixer must not have added spaces
     assert "# bad spacing" not in output
     assert "# also missing" not in output
+
+
+def test_formatted_yaml_preserves_python_tags() -> None:
+    """Verify that explicit YAML tags survive a round-trip unchanged.
+
+    See https://github.com/ansible/ansible-lint/issues/4222
+    """
+    yaml = ansiblelint.yaml_utils.FormattedYAML()
+    text = (
+        "---\n"
+        "format: !!python/name:pymdownx.superfences.fence_code_format\n"
+        "other: !custom value\n"
+        "items: !!python/tuple [1, 2]\n"
+    )
+    data = yaml.load(text)
+    output = yaml.dumps(data)
+
+    assert "%20" not in output
+    assert "format: !!python/name:pymdownx.superfences.fence_code_format\n" in output
+    assert "other: !custom value\n" in output
+    assert "items: !!python/tuple [1, 2]\n" in output

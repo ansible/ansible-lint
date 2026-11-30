@@ -126,6 +126,119 @@ def test_runner_exclude_globs(
 
 
 @pytest.mark.parametrize(
+    ("task_directory", "explicit", "expected_matches"),
+    (
+        pytest.param("project/tasks", False, 1, id="inside-project"),
+        pytest.param("project-shared/tasks", False, 0, id="sibling-with-prefix"),
+        pytest.param("shared/tasks", False, 0, id="other-sibling"),
+        pytest.param("project-shared/tasks", True, 1, id="explicit-sibling"),
+    ),
+)
+def test_runner_project_directory_boundary(
+    default_rules_collection: RulesCollection,
+    tmp_path: Path,
+    task_directory: str,
+    explicit: bool,
+    expected_matches: int,
+) -> None:
+    """Only lint discovered tasks inside the project, or explicit targets."""
+    project_dir = tmp_path / "project"
+    project_dir.mkdir()
+    task_file = tmp_path / task_directory / "main.yml"
+    task_file.parent.mkdir(parents=True)
+    task_file.write_text(
+        "---\n- ansible.builtin.debug:\n    msg: hello\n",
+        encoding="utf-8",
+    )
+    playbook = project_dir / "playbook.yml"
+    playbook.write_text(
+        "---\n"
+        "- name: Test project directory boundary\n"
+        "  hosts: localhost\n"
+        "  gather_facts: false\n"
+        "  tasks:\n"
+        "    - name: Import tasks\n"
+        "      ansible.builtin.import_tasks: "
+        f"../{task_file.relative_to(tmp_path).as_posix()}\n",
+        encoding="utf-8",
+    )
+
+    runner = Runner(
+        task_file if explicit else playbook,
+        rules=default_rules_collection,
+        project_dir=str(project_dir),
+    )
+    matches = runner.run()
+
+    assert [match.tag for match in matches] == ["name[missing]"] * expected_matches
+
+
+def test_is_excluded_skips_runtime_cache_dir(
+    default_rules_collection: RulesCollection,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Files under the runtime cache dir must never be lint targets (#5186).
+
+    When running in isolated mode, the cache dir used to stage
+    galaxy-installed/expanded third-party roles and collections can live
+    inside the project directory (e.g. ``<project_dir>/.ansible``), so it is
+    not excluded by the "outside of project dir" check alone. Regression
+    test for https://github.com/ansible/ansible-lint/issues/5186 where such
+    third-party role files were incorrectly reported as lint violations.
+    """
+    cache_dir = tmp_path / ".ansible"
+    role_file = (
+        cache_dir
+        / "collections"
+        / "ansible_collections"
+        / "example"
+        / "collection"
+        / "roles"
+        / "myrole"
+        / "tasks"
+        / "main.yml"
+    )
+    role_file.parent.mkdir(parents=True)
+    role_file.write_text("---\n- command: echo hello\n", encoding="utf-8")
+
+    own_file = tmp_path / "playbook.yml"
+    own_file.write_text("---\n- hosts: localhost\n  tasks: []\n", encoding="utf-8")
+
+    # A sibling directory whose name happens to share the cache dir's string
+    # prefix (".ansible-backup" starts with ".ansible") must not be treated
+    # as part of the cache dir by a naive string-prefix check.
+    sibling_file = tmp_path / ".ansible-backup" / "role.yml"
+    sibling_file.parent.mkdir(parents=True)
+    sibling_file.write_text("---\n- hosts: localhost\n  tasks: []\n", encoding="utf-8")
+
+    runner = Runner(rules=default_rules_collection)
+    monkeypatch.setattr(runner.app.options, "cache_dir", cache_dir)
+
+    assert runner.is_excluded(Lintable(role_file)) is True
+    assert runner.is_excluded(Lintable(own_file)) is False
+    assert runner.is_excluded(Lintable(sibling_file)) is False
+
+    explicit = Lintable(role_file)
+    explicit.explicit = True
+    assert runner.is_excluded(explicit) is False
+
+    cache_link = tmp_path / "cache-link"
+    cache_link.symlink_to(cache_dir, target_is_directory=True)
+    monkeypatch.setattr(runner.app.options, "cache_dir", cache_link)
+    assert runner.is_excluded(Lintable(role_file)) is True
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(runner.app.options, "cache_dir", Path(".ansible"))
+    assert runner.is_excluded(Lintable(role_file)) is True
+    assert (
+        runner.is_excluded(Lintable(cache_link / role_file.relative_to(cache_dir)))
+        is True
+    )
+    assert runner.is_excluded(Lintable(sibling_file)) is False
+
+
+@pytest.mark.parametrize(
     ("formatter_cls"),
     (
         pytest.param(formatters.Formatter, id="Formatter-plain"),

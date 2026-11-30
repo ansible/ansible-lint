@@ -19,7 +19,7 @@ from ruamel.yaml.comments import CommentedMap, CommentedSeq, Format
 from ruamel.yaml.composer import ComposerError
 from ruamel.yaml.constructor import RoundTripConstructor
 from ruamel.yaml.docinfo import Version
-from ruamel.yaml.emitter import Emitter, ScalarAnalysis
+from ruamel.yaml.emitter import RoundTripEmitter, ScalarAnalysis
 
 # Module 'ruamel.yaml' does not explicitly export attribute 'YAML'; implicit reexport disabled
 # To make the type checkers happy, we import from ruamel.yaml.main instead.
@@ -598,7 +598,7 @@ CustomConstructor.add_constructor(
 )
 
 
-class FormattedEmitter(Emitter):
+class FormattedEmitter(RoundTripEmitter):
     """Emitter that applies custom formatting rules when dumping YAML.
 
     Differences from ruamel.yaml defaults:
@@ -756,7 +756,13 @@ class FormattedEmitter(Emitter):
         # If our previous node was a sequence and we are still trying to indent, don't
         if self.indents.last_seq():
             if self.event and getattr(self.event, "anchor", None):
-                self.indent = self.best_sequence_indent - self.sequence_dash_offset
+                # The anchor is already written, so self.column is not usable here.
+                # Nested sequences keep the indent that ruamel.yaml computed relative
+                # to the enclosing sequence. The root-level sequence cannot be
+                # detected through self.column anymore, so set its indent explicitly.
+                # len(self.indents) == 2 means a direct child of the document root.
+                if self._root_is_sequence and len(self.indents) == 2:
+                    self.indent = self.best_sequence_indent - self.sequence_dash_offset
             else:
                 self.indent = self.column + 1
 
@@ -867,7 +873,12 @@ class FormattedEmitter(Emitter):
         ):
             # Preserve a separating blank line after a flow collection. Pure
             # whitespace comments elsewhere remain removed by the formatter.
-            value = "\n" if self._previous_event_ended_flow_collection else ""
+            value = (
+                "\n"
+                if self._previous_event_ended_flow_collection
+                or isinstance(self.event, ruamel.yaml.events.SequenceStartEvent)
+                else ""
+            )
         elif self.fix_comment_spaces and (
             pre
             and not value.strip()
@@ -884,12 +895,10 @@ class FormattedEmitter(Emitter):
 
         if self.fix_comment_spaces:
             value = self._re_missing_comment_space.sub(r"\1 ", value)
-            comment.value = value
             # make sure that the eol comment only has one space before it.
             if comment.column > self.column + 1 and not pre:
                 comment.column = self.column + 1
-        else:
-            comment.value = value
+        comment.value = value
 
         return super().write_comment(comment, pre)
 
