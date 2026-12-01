@@ -116,6 +116,7 @@ nomatchestest
 norole
 nxos
 octals
+omap
 pathex
 pathing
 pathspecs
