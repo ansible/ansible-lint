@@ -131,7 +131,7 @@ def fixture_runner_result(
         ),
         pytest.param(
             "examples/playbooks/transform-no-jinja-when.yml",
-            5,
+            6,
             True,
             True,
             id="no_jinja_when",
