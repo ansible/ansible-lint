@@ -1,0 +1,26 @@
+---
+name: finalize
+on:
+  workflow_run:
+    workflows:
+      - tox
+    types:
+      - completed
+
+permissions:
+  actions: read
+  checks: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  finalize:
+    if: |
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'pull_request' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))
+    uses: ansible/team-devtools/.github/workflows/coverage.yml@5c301590627b226ba341527cecedaefb00f23bf4 # AAP-103650
+    with:
+      source-workflow: .github/workflows/tox.yml
+    secrets:
+      CICD_ORG_SONAR_TOKEN_CICD_BOT: ${{ secrets.CICD_ORG_SONAR_TOKEN_CICD_BOT }}
