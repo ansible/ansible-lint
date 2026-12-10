@@ -176,7 +176,7 @@ class Runner:
             return True
 
         return any(
-            abs_path.startswith(path)
+            lintable.abspath.is_relative_to(path)
             or lintable.path.match(path)
             or fnmatch(str(abs_path), path)
             or fnmatch(str(lintable), path)
@@ -234,7 +234,8 @@ class Runner:
     def _is_lintable_excluded_by_paths(self, lintable: Lintable) -> bool:
         abs_path = str(lintable.abspath)
         return any(
-            abs_path.startswith(p) or fnmatch(abs_path, p) for p in self.exclude_paths
+            lintable.abspath.is_relative_to(path) or fnmatch(abs_path, path)
+            for path in self.exclude_paths
         )
 
     def _build_load_failure_match(self, lintable: Lintable) -> MatchError:
