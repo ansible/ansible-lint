@@ -74,6 +74,14 @@ def test_playbook_noqa2(default_text_runner: RunFromText) -> None:
     assert len(results) == 1
 
 
+def test_playbook_non_mapping_task(default_text_runner: RunFromText) -> None:
+    """Check that a task that is not a mapping does not crash."""
+    results = default_text_runner.run_playbook(
+        "---\n- hosts: localhost\n  tasks:\n    - [1, 2]\n"
+    )
+    assert [result.tag for result in results] == ["syntax-check[malformed]"]
+
+
 def test_var_noqa(default_text_runner: RunFromText) -> None:
     """Check that noqa is properly taken into account on vars and tasks."""
     results = default_text_runner.run(

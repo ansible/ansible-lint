@@ -196,7 +196,7 @@ def _append_skipped_rules_to_tasks(  # type: ignore[no-any-unimported]
     for ruamel_task, pyyaml_task in zip(ruamel_tasks, pyyaml_tasks, strict=False):
         if not pyyaml_task and not ruamel_task:
             continue
-        if isinstance(pyyaml_task, str):
+        if not isinstance(pyyaml_task, dict):
             continue
         if pyyaml_task.get("name") != ruamel_task.get("name"):  # pragma: no cover
             msg = "Error in matching skip comment to a task"
