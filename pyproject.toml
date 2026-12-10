@@ -245,6 +245,8 @@ filterwarnings = [
   "ignore:'importlib.abc.TraversableResources' is deprecated and slated for removal in Python 3.14:DeprecationWarning",
   # https://github.com/ansible/ansible/pull/80968
   "ignore:Attribute s is deprecated and will be removed in Python 3.14; use value instead:DeprecationWarning",
+  # ansible-core devel imports DSA symbols deprecated by cryptography 51.
+  'ignore:DSA is deprecated and support will be removed in a future release\.:cryptography.utils.CryptographyDeprecationWarning:^ansible\._internal\._ssh\._ssh_agent$',
   # coverage thread tracing can race with daemon thread startup under pytest 9.x
   "ignore:Exception ignored in thread:pytest.PytestUnraisableExceptionWarning",
 ]
