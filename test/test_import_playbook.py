@@ -104,3 +104,25 @@ def test_import_playbook_extra_vars_still_fails(tmp_path: Path) -> None:
 
     # The re-check with extra_vars still fails because undefined_var is not defined.
     assert "Failed to load" in result.stderr
+
+
+def test_import_collection_playbook_extra_vars(tmp_path: Path) -> None:
+    """Assure extra_vars reach a collection playbook imported by FQCN (#5283)."""
+    (tmp_path / ".ansible-lint").write_text("extra_vars:\n  target: localhost\n")
+    collection_dir = tmp_path / "collections" / "ansible_collections" / "acme" / "demo"
+    (collection_dir / "playbooks").mkdir(parents=True)
+    (collection_dir / "galaxy.yml").write_text(
+        "namespace: acme\nname: demo\nversion: 1.0.0\n"
+    )
+    (collection_dir / "playbooks" / "hello.yml").write_text(
+        '---\n- name: Say hello\n  hosts: "{{ target }}"\n  gather_facts: false\n'
+        "  tasks:\n    - name: Say hello\n      ansible.builtin.debug:\n        msg: hello\n",
+    )
+    (tmp_path / "site.yml").write_text(
+        "---\n- name: Run hello\n  ansible.builtin.import_playbook: acme.demo.hello\n",
+    )
+
+    result = run_ansible_lint("site.yml", cwd=tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert "Failed to load" not in result.stderr
