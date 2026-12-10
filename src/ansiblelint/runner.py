@@ -28,6 +28,7 @@ from yaml.parser import ParserError
 from yaml.scanner import ScannerError
 
 import ansiblelint.utils
+from ansiblelint.app import _update_path_env
 from ansiblelint.constants import States
 from ansiblelint.errors import LintWarning, MatchError, WarnSource
 from ansiblelint.file_utils import (
@@ -468,6 +469,12 @@ class Runner:
             # CryptographyDeprecationWarning: Blowfish has been deprecated
             # https://github.com/paramiko/paramiko/issues/2038
             env = app.runtime.environ.copy()
+            if lintable.kind == "role":
+                _add_project_library(
+                    env,
+                    app.options.project_dir,
+                    app.runtime.config.default_module_path,
+                )
             env["PYTHONWARNINGS"] = "ignore"
             # Avoid execution failure if user customized any_unparsed_is_failed setting
             # https://github.com/ansible/ansible-lint/issues/3650
@@ -722,6 +729,27 @@ class Runner:
         examples.filename = examples.file.name
         examples.path = Path(examples.file.name)
         return [examples]
+
+
+def _add_project_library(
+    env: dict[str, str],
+    project_dir: str,
+    default_module_paths: list[str],
+) -> None:
+    """Add the project ``library`` directory to ``ANSIBLE_LIBRARY`` in ``env``.
+
+    ansible-playbook searches the ``library`` directory next to the playbook
+    before any other module path. A role is checked through a temporary
+    playbook outside the project, so that directory has to be added here.
+    """
+    root = Path(project_dir).resolve()
+    library = root / "library"
+    # The filesystem root is used when no project marker is found. It is not a
+    # project, and "/library" is "/Library" on case-insensitive filesystems.
+    if root == root.parent or not library.is_dir():
+        return
+    # Setting ANSIBLE_LIBRARY overrides the configured module paths, so keep them.
+    _update_path_env(env, "ANSIBLE_LIBRARY", [str(library), *default_module_paths])
 
 
 @cache
