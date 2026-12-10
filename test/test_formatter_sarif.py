@@ -236,7 +236,16 @@ def test_sarif_file(file: str, return_code: int, output_format: str) -> None:
 def test_sarif_file_write_error_keeps_output(
     tmp_path: pathlib.Path, output_format: str
 ) -> None:
-    """Test that results still print when the --sarif-file write fails."""
+    """Test that results print and mocks are removed when the --sarif-file write fails."""
+    (tmp_path / ".ansible-lint.yml").write_text("mock_modules:\n  - custom_sample\n")
+    (tmp_path / "playbook.yml").write_text(
+        "---\n"
+        "- name: test mocked module\n"
+        "  hosts: localhost\n"
+        "  tasks:\n"
+        "    - name: Run mocked module\n"
+        "      custom_sample:\n"
+    )
     cmd = [
         sys.executable,
         "-m",
@@ -247,9 +256,13 @@ def test_sarif_file_write_error_keeps_output(
         str(tmp_path / "missing" / "output.sarif"),
         "playbook.yml",
     ]
-    result = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    result = subprocess.run(
+        cmd, check=False, capture_output=True, text=True, cwd=tmp_path
+    )
     assert result.returncode != 0
-    assert result.stdout.strip()
+    assert "name[casing]" in result.stdout
+    stub = tmp_path / ".ansible" / "ansible-lint-mocks" / "modules" / "custom_sample.py"
+    assert not stub.exists()
 
 
 @pytest.mark.parametrize(
