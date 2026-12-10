@@ -21,14 +21,17 @@
 # THE SOFTWARE.
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from ansiblelint import formatters
+from ansiblelint.constants import RC
 from ansiblelint.file_utils import Lintable
-from ansiblelint.runner import Runner
+from ansiblelint.runner import Runner, _add_project_library
+from ansiblelint.testing import run_ansible_lint
 
 if TYPE_CHECKING:
     from ansiblelint.rules import RulesCollection
@@ -481,3 +484,120 @@ def test_map_syntax_check_workers(
         files,
     )
     assert results == [["become.yml"], ["valid.yml"]]
+
+
+LOCAL_MODULE = (
+    "from ansible.module_utils.basic import AnsibleModule\n"
+    "\n"
+    "AnsibleModule(argument_spec={}).exit_json()\n"
+)
+
+
+def test_add_project_library_without_module_path_env(tmp_path: Path) -> None:
+    """The project library comes first, followed by the configured module paths."""
+    (tmp_path / "library").mkdir()
+    env: dict[str, str] = {}
+
+    _add_project_library(env, str(tmp_path), ["/configured"])
+
+    assert env["ANSIBLE_LIBRARY"].split(os.pathsep) == [
+        str(tmp_path.resolve() / "library"),
+        "/configured",
+    ]
+
+
+def test_add_project_library_keeps_module_path_env(tmp_path: Path) -> None:
+    """Existing entries are kept, and repeated calls do not add duplicates."""
+    (tmp_path / "library").mkdir()
+    env = {"ANSIBLE_LIBRARY": "/mocks"}
+
+    _add_project_library(env, str(tmp_path), ["/configured"])
+    _add_project_library(env, str(tmp_path), ["/configured"])
+
+    assert env["ANSIBLE_LIBRARY"].split(os.pathsep) == [
+        str(tmp_path.resolve() / "library"),
+        "/configured",
+        "/mocks",
+    ]
+
+
+def test_add_project_library_without_library(tmp_path: Path) -> None:
+    """Nothing changes when the project has no library directory."""
+    env: dict[str, str] = {}
+
+    _add_project_library(env, str(tmp_path), ["/configured"])
+
+    assert not env
+
+
+def test_add_project_library_ignores_filesystem_root(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The filesystem root is not a project, even when it has a library."""
+    monkeypatch.setattr(Path, "is_dir", lambda _: True)
+    env: dict[str, str] = {}
+
+    _add_project_library(env, "/", ["/configured"])
+
+    assert not env
+
+
+@pytest.mark.parametrize(
+    "module_dir",
+    (
+        pytest.param("library", id="flat"),
+        pytest.param("library/network", id="nested"),
+    ),
+)
+def test_role_uses_project_library(tmp_path: Path, module_dir: str) -> None:
+    """A role can use a module from the project library directory.
+
+    https://github.com/ansible/ansible-lint/issues/4782
+    """
+    (tmp_path / module_dir).mkdir(parents=True)
+    (tmp_path / module_dir / "local_module.py").write_text(
+        LOCAL_MODULE,
+        encoding="utf-8",
+    )
+    (tmp_path / "roles" / "my_role" / "tasks").mkdir(parents=True)
+    (tmp_path / "roles" / "my_role" / "tasks" / "main.yml").write_text(
+        "---\n- name: Run local module\n  local_module: {}\n",
+        encoding="utf-8",
+    )
+
+    result = run_ansible_lint("--project-dir", ".", "roles/my_role", cwd=tmp_path)
+
+    assert result.returncode == RC.SUCCESS, result.stdout + result.stderr
+
+
+def test_nested_playbook_does_not_use_project_library(tmp_path: Path) -> None:
+    """A playbook in a subdirectory does not get the project library.
+
+    ansible-playbook does not search it for that playbook either.
+    """
+    (tmp_path / "library").mkdir()
+    (tmp_path / "library" / "local_module.py").write_text(
+        LOCAL_MODULE,
+        encoding="utf-8",
+    )
+    (tmp_path / "playbooks").mkdir()
+    (tmp_path / "playbooks" / "site.yml").write_text(
+        "---\n"
+        "- name: Use local module\n"
+        "  hosts: localhost\n"
+        "  gather_facts: false\n"
+        "  tasks:\n"
+        "    - name: Run local module\n"
+        "      local_module: {}\n",
+        encoding="utf-8",
+    )
+
+    result = run_ansible_lint(
+        "--project-dir",
+        ".",
+        "playbooks/site.yml",
+        cwd=tmp_path,
+    )
+
+    assert result.returncode == RC.VIOLATIONS_FOUND
+    assert "syntax-check[unknown-module]" in result.stdout
