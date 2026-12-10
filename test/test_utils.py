@@ -1247,6 +1247,40 @@ def test_resolve_playbook_path_collection_success(
     assert result == []
 
 
+def test_resolve_playbook_path_collection_extra_vars_success(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Verify _resolve_playbook_path retries collection playbooks with extra_vars (#5283)."""
+    from ansiblelint.app import App
+    from ansiblelint.config import Options
+    from ansiblelint.rules import RulesCollection
+
+    playbook = tmp_path / "test.yml"
+    playbook.write_text("---\n- hosts: '{{ target }}'\n  tasks: []\n")
+
+    options = Options()
+    options.extra_vars = {"target": "localhost"}
+    app = App(options=options)
+    rules = RulesCollection(app=app)
+    handler = utils.HandleChildren(rules=rules, app=app)
+
+    monkeypatch.setattr(app.runtime, "has_playbook", lambda _: False)
+    recheck_called = False
+
+    def fake_recheck(path: Path) -> bool:
+        nonlocal recheck_called
+        recheck_called = True
+        assert path == playbook
+        return True
+
+    monkeypatch.setattr(handler, "_recheck_playbook_with_extra_vars", fake_recheck)
+
+    result = handler._resolve_playbook_path(playbook, True, "playbook", "ns.coll.test")  # ruff:ignore[private-member-access]
+    assert recheck_called
+    assert result == []
+
+
 def test_resolve_playbook_path_local_success(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
