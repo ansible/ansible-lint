@@ -131,7 +131,7 @@ class Runner:
     def _update_exclude_paths(self, exclude_paths: list[str]) -> None:
         if exclude_paths:
             # These will be (potentially) relative paths
-            paths = expand_paths_vars(exclude_paths)
+            paths = expand_paths_vars([path for path in exclude_paths if path])
             # Since ansiblelint.utils.find_children returns absolute paths,
             # and the list of files we create in `Runner.run` can contain both
             # relative and absolute paths, we need to cover both bases.
