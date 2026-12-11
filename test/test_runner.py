@@ -87,6 +87,21 @@ def test_runner_exclude_paths(default_rules_collection: RulesCollection) -> None
     assert len(matches) == 0
 
 
+
+def test_runner_ignores_empty_exclusion(
+    default_rules_collection: RulesCollection,
+) -> None:
+    """An empty exclusion must not break matching an imported child."""
+    runner = Runner(
+        "examples/playbooks/common-include-1.yml",
+        rules=default_rules_collection,
+        exclude_paths=[""],
+    )
+
+    assert runner.exclude_paths == []
+    assert len(runner.run()) == 1
+
+
 def test_exclude_paths_ignores_broken_yaml(
     default_rules_collection: RulesCollection,
     tmp_path: Path,
