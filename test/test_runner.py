@@ -87,6 +87,20 @@ def test_runner_exclude_paths(default_rules_collection: RulesCollection) -> None
     assert len(matches) == 0
 
 
+def test_runner_ignores_empty_exclusion(
+    default_rules_collection: RulesCollection,
+) -> None:
+    """An empty exclusion must not break matching an imported child."""
+    runner = Runner(
+        "examples/playbooks/common-include-1.yml",
+        rules=default_rules_collection,
+        exclude_paths=[""],
+    )
+
+    assert runner.exclude_paths == []
+    assert len(runner.run()) == 1
+
+
 def test_exclude_paths_ignores_broken_yaml(
     default_rules_collection: RulesCollection,
     tmp_path: Path,
@@ -104,6 +118,71 @@ def test_exclude_paths_ignores_broken_yaml(
     results = runner.run()
 
     assert len(results) == 0
+
+
+@pytest.mark.parametrize("absolute", (False, True))
+def test_runner_exclude_directory_respects_path_boundaries(
+    default_rules_collection: RulesCollection,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    absolute: bool,
+) -> None:
+    """Skip tasks under an excluded directory but not a similarly named sibling."""
+    monkeypatch.chdir(tmp_path)
+    for directory in ("demo", "demo-extra"):
+        task_file = tmp_path / "roles" / directory / "tasks" / "main.yml"
+        task_file.parent.mkdir(parents=True)
+        task_file.write_text(
+            "---\n- ansible.builtin.debug:\n    msg: hello\n",
+            encoding="utf-8",
+        )
+    playbook = tmp_path / "site.yml"
+    playbook.write_text(
+        "---\n"
+        "- name: Test exclusion path boundaries\n"
+        "  hosts: localhost\n"
+        "  gather_facts: false\n"
+        "  tasks:\n"
+        "    - name: Import excluded tasks\n"
+        "      ansible.builtin.import_tasks: roles/demo/tasks/main.yml\n"
+        "    - name: Import included tasks\n"
+        "      ansible.builtin.import_tasks: roles/demo-extra/tasks/main.yml\n",
+        encoding="utf-8",
+    )
+    exclude = Path("roles/demo")
+    if absolute:
+        exclude = tmp_path / exclude
+    runner = Runner(
+        playbook,
+        rules=default_rules_collection,
+        exclude_paths=[str(exclude)],
+        project_dir=str(tmp_path),
+    )
+
+    assert [(match.tag, match.lintable.abspath) for match in runner.run()] == [
+        ("name[missing]", tmp_path / "roles/demo-extra/tasks/main.yml"),
+    ]
+
+
+def test_exclude_paths_reports_broken_yaml_with_shared_prefix(
+    default_rules_collection: RulesCollection,
+    tmp_path: Path,
+) -> None:
+    """Do not hide load failures in a file that shares an excluded file's prefix."""
+    excluded_file = tmp_path / "secrets.yml"
+    broken_yaml = tmp_path / "secrets.yml.backup.yml"
+    for path in (excluded_file, broken_yaml):
+        path.write_text("---\ninvalid: : : : yaml\n", encoding="utf-8")
+    runner = Runner(
+        excluded_file,
+        broken_yaml,
+        rules=default_rules_collection,
+        exclude_paths=[str(excluded_file)],
+    )
+
+    assert [(match.tag, match.lintable.abspath) for match in runner.run()] == [
+        ("load-failure[yaml]", broken_yaml),
+    ]
 
 
 @pytest.mark.parametrize(
