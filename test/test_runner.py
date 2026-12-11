@@ -87,7 +87,6 @@ def test_runner_exclude_paths(default_rules_collection: RulesCollection) -> None
     assert len(matches) == 0
 
 
-
 def test_runner_ignores_empty_exclusion(
     default_rules_collection: RulesCollection,
 ) -> None:
