@@ -30,6 +30,7 @@ from ansiblelint.utils import (  # type: ignore[attr-defined]
     is_unsafe_text,
     parse_yaml_from_file,
     template,
+    untrust_templates,
 )
 from ansiblelint.yaml_utils import deannotate, nested_items_path
 
@@ -256,7 +257,9 @@ class JinjaRule(AnsibleLintRule, TransformMixin):
                         template(
                             basedir=file.path.parent if file else Path(),
                             value=v,
-                            variables=deannotate(task.get("vars", {})),
+                            variables=untrust_templates(
+                                deannotate(task.get("vars", {}))
+                            ),
                             fail_on_error=True,  # we later decide which ones to ignore or not
                         )
                     except AnsibleFilterError:
@@ -978,6 +981,13 @@ if "pytest" in sys.modules:
         assert errs[1].tag == "jinja[invalid]"
         assert errs[1].rule.id == "jinja"
         assert errs[1].lineno in [9, 10, 13]  # 2.19 has better line identification
+
+    def test_jinja_unsafe_invalid(empty_rule_collection: RulesCollection) -> None:
+        """Tests that !unsafe values do not hide invalid templates next to them."""
+        empty_rule_collection.register(JinjaRule())
+        lintable = "examples/playbooks/rule-jinja-unsafe-fail.yml"
+        errs = Runner(lintable, rules=empty_rule_collection).run()
+        assert [(err.tag, err.lineno) for err in errs] == [("jinja[invalid]", 15)]
 
     def test_jinja_valid(empty_rule_collection: RulesCollection) -> None:
         """Tests our ability to parse jinja, even when variables may not be defined."""

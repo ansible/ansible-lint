@@ -214,6 +214,28 @@ def is_unsafe_text(value: object) -> bool:
     return Origin.is_tagged_on(value) and not TrustedAsTemplate.is_tagged_on(value)
 
 
+def untrust_templates(data: Any) -> Any:
+    """Return a copy of data where no string is trusted as a template.
+
+    Our loaders trust strings only so that ``!unsafe`` values can be told
+    apart. Variables passed to the templar must keep their previous behavior:
+    they are not rendered recursively.
+    """
+    if TrustedAsTemplate is None:  # ansible-core < 2.19
+        return data
+    if isinstance(data, str):
+        from ansible.module_utils._internal._datatag import (  # pylint: disable=import-outside-toplevel
+            AnsibleTagHelper,
+        )
+
+        return AnsibleTagHelper.untag(data, TrustedAsTemplate)
+    if isinstance(data, dict):
+        return {key: untrust_templates(value) for key, value in data.items()}
+    if isinstance(data, list):
+        return [untrust_templates(item) for item in data]
+    return data
+
+
 def parse_yaml_from_file(filepath: str) -> AnsibleJSON:
     """Extract a decrypted YAML object from file."""
     dataloader = _make_dataloader()
