@@ -102,6 +102,7 @@ from ansiblelint.types import (
     AnsibleJSON,
     AnsibleMapping,  # pyright: ignore[reportAttributeAccessIssue]
     AnsibleSequence,  # pyright: ignore[reportAttributeAccessIssue]
+    Origin,
     TrustedAsTemplate,
 )
 
@@ -193,10 +194,35 @@ def _make_dataloader() -> DataLoader:
     return loader
 
 
+def is_unsafe_text(value: object) -> bool:
+    """Return True for a string marked with the YAML ``!unsafe`` tag.
+
+    Ansible never templates such strings, so rules must not treat them as
+    Jinja templates.
+    """
+    if not isinstance(value, str):
+        return False
+    if TrustedAsTemplate is None or Origin is None:  # ansible-core < 2.19
+        from ansible.utils.unsafe_proxy import (  # pylint: disable=import-outside-toplevel
+            AnsibleUnsafe,
+        )
+
+        return isinstance(value, AnsibleUnsafe)
+    # ansible-core >= 2.19: our loaders trust every string they load, except
+    # the ones under ``!unsafe``. Strings without an origin were not loaded
+    # from a file, so we know nothing about them.
+    return Origin.is_tagged_on(value) and not TrustedAsTemplate.is_tagged_on(value)
+
+
 def parse_yaml_from_file(filepath: str) -> AnsibleJSON:
     """Extract a decrypted YAML object from file."""
     dataloader = _make_dataloader()
-    result: object = dataloader.load_from_file(filepath)
+    kwargs: dict[str, Any] = {}
+    # Load the way ansible-core loads playbooks and vars files: all strings are
+    # trusted as templates except ``!unsafe`` ones (ansible-core >= 2.19).
+    if "trusted_as_template" in inspect.signature(dataloader.load_from_file).parameters:
+        kwargs["trusted_as_template"] = True
+    result: object = dataloader.load_from_file(filepath, **kwargs)
     if result is None:
         return result
     if isinstance(result, AnsibleJSON):
@@ -1417,7 +1443,10 @@ def _parse_yaml_linenumbers_cached(  # type: ignore[no-any-unimported]
             kwargs["vault_password"] = DEFAULT_VAULT_PASSWORD
         # WARNING: 'unused-ignore' is needed below in order to allow mypy to
         # be passing with both pre-2.19 and post-2.19 versions of Ansible core.
-        loader = AnsibleLoader(content, **kwargs)
+        # Like ansible-core, trust all loaded strings as templates except the
+        # ones under ``!unsafe`` (ansible-core >= 2.19 derives this from the stream).
+        stream = TrustedAsTemplate().tag(content) if TrustedAsTemplate else content
+        loader = AnsibleLoader(stream, **kwargs)
         # redefine Composer.compose_node and AnsibleConstructor.construct_mapping
         # so parsed nodes/mappings carry line-number metadata.
         loader.compose_node = partial(_compose_node_with_linenumbers, loader)  # type: ignore[attr-defined,unused-ignore]
