@@ -194,11 +194,52 @@ def _make_dataloader() -> DataLoader:
     return loader
 
 
-def is_unsafe_text(value: object) -> bool:
-    """Return True for a string marked with the YAML ``!unsafe`` tag.
+def _collect_strings(data: Any, result: list[str]) -> None:
+    """Collect all string values from loaded YAML data."""
+    if isinstance(data, str):
+        result.append(data)
+    elif isinstance(data, Mapping):
+        for value in data.values():
+            _collect_strings(value, result)
+    elif isinstance(data, Sequence):
+        for item in data:
+            _collect_strings(item, result)
+
+
+@lru_cache(maxsize=256)
+def _unsafe_positions(content: str) -> frozenset[tuple[int, int]]:
+    """Return line and column of every string tagged with ``!unsafe``.
+
+    Only used with ansible-core >= 2.19. A trusted stream makes the loader
+    tag every string as a trusted template, except the ones under
+    ``!unsafe``. This is a separate load: the shared loaders stay unchanged.
+    """
+    if TrustedAsTemplate is None or Origin is None:  # pragma: no cover
+        return frozenset()
+    strings: list[str] = []
+    loader = AnsibleLoader(TrustedAsTemplate().tag(content))
+    try:
+        while True:
+            data = loader.get_data()
+            if data is None:
+                break
+            _collect_strings(data, strings)
+    except (AnsibleError, yaml.YAMLError):
+        return frozenset()
+    positions = set()
+    for value in strings:
+        origin = Origin.get_tag(value)
+        if origin and not TrustedAsTemplate.is_tagged_on(value):
+            positions.add((origin.line_num, origin.col_num))
+    return frozenset(positions)
+
+
+def is_unsafe_text(value: object, content: str) -> bool:
+    """Return True for a string tagged with ``!unsafe`` in the given file.
 
     Ansible never templates such strings, so rules must not treat them as
-    Jinja templates.
+    Jinja templates. ``content`` is the text of the file the value was
+    loaded from.
     """
     if not isinstance(value, str):
         return False
@@ -208,43 +249,18 @@ def is_unsafe_text(value: object) -> bool:
         )
 
         return isinstance(value, AnsibleUnsafe)
-    # ansible-core >= 2.19: our loaders trust every string they load, except
-    # the ones under ``!unsafe``. Strings without an origin were not loaded
-    # from a file, so we know nothing about them.
-    return Origin.is_tagged_on(value) and not TrustedAsTemplate.is_tagged_on(value)
-
-
-def untrust_templates(data: Any) -> Any:
-    """Return a copy of data where no string is trusted as a template.
-
-    Our loaders trust strings only so that ``!unsafe`` values can be told
-    apart. Variables passed to the templar must keep their previous behavior:
-    they are not rendered recursively.
-    """
-    if TrustedAsTemplate is None:  # ansible-core < 2.19
-        return data
-    if isinstance(data, str):
-        from ansible.module_utils._internal._datatag import (  # pylint: disable=import-outside-toplevel
-            AnsibleTagHelper,
-        )
-
-        return AnsibleTagHelper.untag(data, TrustedAsTemplate)
-    if isinstance(data, dict):
-        return {key: untrust_templates(value) for key, value in data.items()}
-    if isinstance(data, list):
-        return [untrust_templates(item) for item in data]
-    return data
+    # Strings created by ansible-lint itself (for example when it splits
+    # free-form arguments) have no origin, so they are always checked.
+    origin = Origin.get_tag(value)
+    if origin is None or origin.line_num is None:
+        return False
+    return (origin.line_num, origin.col_num) in _unsafe_positions(content)
 
 
 def parse_yaml_from_file(filepath: str) -> AnsibleJSON:
     """Extract a decrypted YAML object from file."""
     dataloader = _make_dataloader()
-    kwargs: dict[str, Any] = {}
-    # Load the way ansible-core loads playbooks and vars files: all strings are
-    # trusted as templates except ``!unsafe`` ones (ansible-core >= 2.19).
-    if "trusted_as_template" in inspect.signature(dataloader.load_from_file).parameters:
-        kwargs["trusted_as_template"] = True
-    result: object = dataloader.load_from_file(filepath, **kwargs)
+    result: object = dataloader.load_from_file(filepath)
     if result is None:
         return result
     if isinstance(result, AnsibleJSON):
@@ -1465,10 +1481,7 @@ def _parse_yaml_linenumbers_cached(  # type: ignore[no-any-unimported]
             kwargs["vault_password"] = DEFAULT_VAULT_PASSWORD
         # WARNING: 'unused-ignore' is needed below in order to allow mypy to
         # be passing with both pre-2.19 and post-2.19 versions of Ansible core.
-        # Like ansible-core, trust all loaded strings as templates except the
-        # ones under ``!unsafe`` (ansible-core >= 2.19 derives this from the stream).
-        stream = TrustedAsTemplate().tag(content) if TrustedAsTemplate else content
-        loader = AnsibleLoader(stream, **kwargs)
+        loader = AnsibleLoader(content, **kwargs)
         # redefine Composer.compose_node and AnsibleConstructor.construct_mapping
         # so parsed nodes/mappings carry line-number metadata.
         loader.compose_node = partial(_compose_node_with_linenumbers, loader)  # type: ignore[attr-defined,unused-ignore]

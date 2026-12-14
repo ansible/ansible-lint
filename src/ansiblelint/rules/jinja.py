@@ -30,7 +30,6 @@ from ansiblelint.utils import (  # type: ignore[attr-defined]
     is_unsafe_text,
     parse_yaml_from_file,
     template,
-    untrust_templates,
 )
 from ansiblelint.yaml_utils import deannotate, nested_items_path
 
@@ -246,20 +245,19 @@ class JinjaRule(AnsibleLintRule, TransformMixin):
         file: Lintable | None = None,
     ) -> list[MatchError]:
         result = []
+        content = file.content if file else ""
         try:  # ruff:ignore[too-many-statements-in-try-clause]
             for key, v, path in nested_items_path(
                 task,
                 ignored_keys=("block", "ansible.builtin.block", "ansible.legacy.block"),
             ):
                 # Ansible never templates values marked with !unsafe.
-                if isinstance(v, str) and not is_unsafe_text(v):
+                if isinstance(v, str) and not is_unsafe_text(v, content):
                     try:
                         template(
                             basedir=file.path.parent if file else Path(),
                             value=v,
-                            variables=untrust_templates(
-                                deannotate(task.get("vars", {}))
-                            ),
+                            variables=deannotate(task.get("vars", {})),
                             fail_on_error=True,  # we later decide which ones to ignore or not
                         )
                     except AnsibleFilterError:
@@ -385,8 +383,9 @@ class JinjaRule(AnsibleLintRule, TransformMixin):
             data = parse_yaml_from_file(str(file.path))
             if not isinstance(data, Mapping):
                 return results
+            content = file.content
             for key, v, _path in nested_items_path(data):
-                if isinstance(v, str) and not is_unsafe_text(v):
+                if isinstance(v, str) and not is_unsafe_text(v, content):
                     reformatted, details, tag = self.check_whitespace(
                         v,
                         key=key,
