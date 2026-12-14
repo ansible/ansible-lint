@@ -383,6 +383,20 @@ def test_template_renders_vars_holding_templates() -> None:
     assert result == {"a": "b"}
 
 
+def test_template_renders_templates_nested_in_vars() -> None:
+    """Templates inside a dict or a list var are rendered too."""
+    result = utils.template(
+        basedir=Path("/base/dir"),
+        value="{{ [_nested.pairs | first, _nested.empty, _items | first] }}",
+        variables={
+            "_nested": {"pairs": ["{{ 'a' ~ 'b' }}"], "empty": {}},
+            "_items": ("{{ 1 + 1 }}",),
+        },
+        fail_on_error=True,
+    )
+    assert result == ["ab", {}, 2]
+
+
 def test_template_does_not_run_lookups_in_vars(tmp_path: Path) -> None:
     """A lookup in a var stays unrendered, so linting never runs it."""
     ansible_version = get_deps_versions().get("ansible-core")
