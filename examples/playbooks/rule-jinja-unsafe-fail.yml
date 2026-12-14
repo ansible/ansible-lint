@@ -13,4 +13,3 @@
     - name: Invalid template without !unsafe
       ansible.builtin.debug:
         msg: "{{ $labels.instance }}"
-
