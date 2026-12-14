@@ -86,7 +86,7 @@ subprocess-tee==0.4.2
     # via
     #   ansible-compat
     #   ansible-lint
-wcmatch==11.1 ; python_full_version < '3.11'
+wcmatch==11.2 ; python_full_version < '3.11'
     # via ansible-lint
 wcmatch==11.2 ; python_full_version >= '3.11'
     # via ansible-lint
