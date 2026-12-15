@@ -117,6 +117,7 @@ norole
 nxos
 octals
 omap
+oneline
 pathex
 pathing
 pathspecs
