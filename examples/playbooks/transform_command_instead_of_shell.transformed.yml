@@ -23,3 +23,8 @@
       args:
         executable: /bin/bash
       changed_when: false
+
+    - name: Shell with inline environment variable
+      ansible.builtin.shell:
+        cmd: FOO=bar printenv FOO
+      changed_when: false
