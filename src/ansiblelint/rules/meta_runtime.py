@@ -154,12 +154,15 @@ if "pytest" in sys.modules:
         ),
     )
     def test_added_meta_supported_version(
+        monkeypatch: pytest.MonkeyPatch,
         default_rules_collection: RulesCollection,
         test_file: str,
         failures: int,
     ) -> None:
         """Test for added supported ansible versions in the config."""
         default_rules_collection.register(CheckRequiresAnsibleVersion())
-        default_rules_collection.options.supported_ansible_also = ["2.9"]
+        monkeypatch.setattr(
+            default_rules_collection.options, "supported_ansible_also", ["2.9"]
+        )
         results = Runner(test_file, rules=default_rules_collection).run()
         assert len(results) == failures
