@@ -492,7 +492,9 @@ def test_templated_include_not_traversed(
         "examples/playbooks/include-tasks-jinja-name.yml",
         rules=default_rules_collection,
     )
-    runner.run()
+    matches = runner.run()
+    # A file that fails to load is still listed in checked_files.
+    assert not [match for match in matches if match.rule.id == "load-failure"]
     names = {lintable.path.name for lintable in runner.checked_files}
     expected = {"include-tasks-jinja-name.yml"}
     if TrustedAsTemplate is None:
