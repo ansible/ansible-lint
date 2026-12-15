@@ -69,6 +69,30 @@ def test_import_playbook_extra_vars(tmp_path: Path) -> None:
     assert "Failed to load" not in result.stderr
 
 
+def test_import_playbook_path_templated_with_extra_vars(tmp_path: Path) -> None:
+    """Assure extra_vars template import_playbook paths without overriding playbook_dir."""
+    (tmp_path / ".ansible-lint").write_text(
+        "extra_vars:\n  project_dir: '.'\n  playbook_dir: '/nonexistent'\n"
+    )
+    (tmp_path / "playbooks").mkdir()
+    (tmp_path / "playbooks" / "inner.yml").write_text(
+        "---\n- name: Inner play\n  hosts: localhost\n  gather_facts: false\n"
+        "  tasks:\n    - name: Noop\n      ansible.builtin.debug:\n        msg: hi\n",
+    )
+    (tmp_path / "site.yml").write_text(
+        "---\n- name: Import inner via extra_vars\n"
+        '  ansible.builtin.import_playbook: "{{ project_dir }}/playbooks/inner.yml"\n'
+        "- name: Import inner via playbook_dir\n"
+        '  ansible.builtin.import_playbook: "{{ playbook_dir }}/playbooks/inner.yml"\n',
+    )
+
+    result = run_ansible_lint("site.yml", cwd=tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert "2 files processed" in result.stderr
+    assert "Failed to find" not in result.stderr
+
+
 def test_import_playbook_no_extra_vars(tmp_path: Path) -> None:
     """Verify imported playbook needing vars is dropped when no extra_vars configured."""
     # No .ansible-lint config, so no extra_vars
