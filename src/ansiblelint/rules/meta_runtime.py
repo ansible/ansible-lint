@@ -98,6 +98,12 @@ if "pytest" in sys.modules:
                 id="pass0",
             ),
             pytest.param(
+                "examples/meta_runtime_version_checks/pass_2/meta/runtime.yml",
+                0,
+                "meta-runtime[unsupported-version]",
+                id="pass2",
+            ),
+            pytest.param(
                 "examples/meta_runtime_version_checks/fail_0/meta/runtime.yml",
                 1,
                 "meta-runtime[unsupported-version]",
@@ -114,6 +120,12 @@ if "pytest" in sys.modules:
                 1,
                 "meta-runtime[invalid-version]",
                 id="fail2",
+            ),
+            pytest.param(
+                "examples/meta_runtime_version_checks/fail_3/meta/runtime.yml",
+                1,
+                "meta-runtime[unsupported-version]",
+                id="fail3",
             ),
         ),
     )
@@ -142,12 +154,15 @@ if "pytest" in sys.modules:
         ),
     )
     def test_added_meta_supported_version(
+        monkeypatch: pytest.MonkeyPatch,
         default_rules_collection: RulesCollection,
         test_file: str,
         failures: int,
     ) -> None:
         """Test for added supported ansible versions in the config."""
         default_rules_collection.register(CheckRequiresAnsibleVersion())
-        default_rules_collection.options.supported_ansible_also = ["2.9"]
+        monkeypatch.setattr(
+            default_rules_collection.options, "supported_ansible_also", ["2.9"]
+        )
         results = Runner(test_file, rules=default_rules_collection).run()
         assert len(results) == failures
