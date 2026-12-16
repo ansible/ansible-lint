@@ -10,7 +10,9 @@ black==26.10.1
     # via ansible-lint
 bracex==3.1 ; python_full_version < '3.11'
     # via wcmatch
-bracex==3.2 ; python_full_version >= '3.11'
+bracex==3.2.4 ; python_full_version >= '3.11' and python_full_version < '3.11.5'
+    # via wcmatch
+bracex==3.3 ; python_full_version >= '3.11.5'
     # via wcmatch
 cffi==2.1.1
     # via
@@ -24,9 +26,9 @@ cryptography==50.0.2
     #   ansible-lint
 distro==1.9.0
     # via ansible-lint
-filelock==4.3.0 ; python_full_version < '3.11'
+filelock==4.1.0 ; python_full_version < '3.11'
     # via ansible-lint
-filelock==4.3.0 ; python_full_version >= '3.11'
+filelock==4.6.1 ; python_full_version >= '3.11'
     # via ansible-lint
 jinja2==3.1.6
     # via ansible-core
@@ -86,9 +88,11 @@ subprocess-tee==0.4.2
     # via
     #   ansible-compat
     #   ansible-lint
-wcmatch==11.2 ; python_full_version < '3.11'
+wcmatch==11.1 ; python_full_version < '3.11'
     # via ansible-lint
-wcmatch==11.2 ; python_full_version >= '3.11'
+wcmatch==13.0 ; python_full_version >= '3.11' and python_full_version < '3.11.5'
+    # via ansible-lint
+wcmatch==13.0.1 ; python_full_version >= '3.11.5'
     # via ansible-lint
 yamllint==1.38.0
     # via ansible-lint
