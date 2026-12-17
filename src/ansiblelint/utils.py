@@ -725,6 +725,15 @@ class HandleChildren:
         )
 
         for possible_path in possible_paths:
+            # The parent's syntax check already loaded every playbook it
+            # imports, so they passed too even if they were not linted
+            # themselves (eg. `ansible-lint site.yml`).
+            if (
+                not is_collection
+                and possible_path.exists()
+                and lintable.path.resolve() in self.app.syntax_check_passed
+            ):
+                self.app.syntax_check_passed.add(possible_path.resolve())
             result = self._resolve_playbook_path(
                 possible_path, is_collection, parent_type, v
             )
