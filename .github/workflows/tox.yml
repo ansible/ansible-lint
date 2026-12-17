@@ -25,7 +25,7 @@ jobs:
     uses: ansible/team-devtools/.github/workflows/tox.yml@main
     secrets: inherit
     with:
-      min_python: "3.10"
+      min_python: "3.11"
       default_python: "3.13"
       max_python: "3.13"
       other_names: |
@@ -33,7 +33,6 @@ jobs:
         hook
         docs
         py313-devel
-        py310-lower
         py312-lower
         py314-devel
       platforms: linux,macos
