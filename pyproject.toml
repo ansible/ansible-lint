@@ -6,7 +6,7 @@ name = "ansible-lint"
 description = "Checks playbooks for practices and behavior that could potentially be improved"
 readme = "README.md"
 # https://peps.python.org/pep-0621/#readme
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
 authors = [{ "name" = "Will Thames", "email" = "will@thames.id.au" }]
 maintainers = [{ "name" = "Ansible by Red Hat", "email" = "info@ansible.com" }]
@@ -22,7 +22,6 @@ classifiers = [
   "Programming Language :: Python",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -39,8 +38,7 @@ dependencies = [
   "cffi>=1.15.1",  # indirect dependency of ruamel-yaml
   "cryptography>=46.0.7",
   "distro>=1.9.0",
-  "filelock>=3.20.3 ; python_version < '3.11'",
-  "filelock>=3.20.3 ; python_version >= '3.11'",
+  "filelock>=4.3.0",
   "jsonschema>=4.10.0",
   "packaging>=22.0",
   "pathspec>=1.0.3,<1.2.0",
@@ -97,7 +95,11 @@ dev = [
   "types-pyyaml>=6.0.12.20250822",
   "uv>=0.8",
 ]
-docs = ["markdown-exec[ansi]>=1.11.0", "mkdocs-ansible>=25.5.0", "six>=1.16.0"]
+docs = [
+  "markdown-exec[ansi]>=1.11.0",
+  "mkdocs-ansible>=25.5.0; python_full_version >= '3.11.5'",
+  "six>=1.16.0",
+]
 lint = [
   "codespell>=2.4.2",
   "pip>=25.2",
@@ -223,7 +225,7 @@ exclude = [
 ]
 include = ["src"]
 # https://github.com/microsoft/pyright/blob/main/docs/configuration.md#sample-pyprojecttoml-file
-# pythonVersion = "3.10"
+# pythonVersion = "3.11"
 # reportMissingImports = false
 # https://github.com/microsoft/pyright/issues/9494
 reportPossiblyUnboundVariable = false
@@ -300,7 +302,7 @@ fix = true
 # Same as Black.
 line-length = 88
 preview = true
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 ignore = [
@@ -518,12 +520,6 @@ Build package, verify metadata, install package and assert behavior when ansible
 """
 skip_install = true
 
-[tool.tox.env.py310-lower]
-dependency_groups = ["dev"]
-description = "Install using lowest constraints possible."
-runner = "uv-venv-runner"
-uv_resolution = "lowest"
-
 [tool.tox.env.py312-devel]
 dependency_groups = ["dev"]
 deps = [
@@ -651,9 +647,10 @@ default-groups = "all"
 override-dependencies = [
   "black>=26.10.1",
   "cairosvg>=2.9.0",
-  "filelock>=4.1.0; python_version < '3.11'",
-  "filelock>=4.2.1; python_version >= '3.11'",
+  "dnspython>=2.9.2",
+  "filelock>=4.3.0",
   "pillow>=13.0.0; python_version >= '3.11'",
+  "soupsieve>=3.0.2",
 ]
 
 [tool.vulture]

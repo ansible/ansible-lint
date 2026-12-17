@@ -13,8 +13,8 @@
     "@types/mocha": "^10.0.10",
     "@types/node": "^25.3.0",
     "chai": "^6.2.2",
-    "minimatch": "^10.2.4",
-    "mocha": "^11.7.5",
+    "minimatch": "^11.0.13",
+    "mocha": "^11.4.0",
     "typescript": "^5.9.3"
   },
   "directories": {
@@ -23,14 +23,8 @@
   "overrides": {
     "diff": "^4.0.4",
     "fast-uri": "^3.1.9",
-    "minimatch": {
-      "brace-expansion": "^5.0.12"
-    },
-    "mocha": {
-      "minimatch": {
-        "brace-expansion": "^2.1.7"
-      }
-    },
+    "glob": "^14.0.6",
+    "minimatch": "$minimatch",
     "serialize-javascript": "^7.1.3"
   },
   "scripts": {
