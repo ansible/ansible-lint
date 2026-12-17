@@ -1095,6 +1095,40 @@ def test_import_playbook_children_extra_vars_success(
     assert children[0].path.name == "inner.yml"
 
 
+def test_import_playbook_children_reuses_syntax_check(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Verify an import of an already syntax-checked playbook is not checked again."""
+    from ansiblelint.app import App
+    from ansiblelint.config import Options
+    from ansiblelint.rules import RulesCollection
+
+    inner = tmp_path / "inner.yml"
+    inner.write_text("---\n- hosts: localhost\n  tasks: []\n")
+    outer = tmp_path / "outer.yml"
+    outer.write_text("---\n- import_playbook: inner.yml\n")
+
+    app = App(options=Options())
+    rules = RulesCollection(app=app)
+    handler = utils.HandleChildren(rules=rules, app=app)
+    app.syntax_check_passed.add(inner.resolve())
+
+    def fail_has_playbook(_playbook: str) -> bool:
+        msg = "has_playbook must not run for an already checked playbook"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(app.runtime, "has_playbook", fail_has_playbook)
+
+    lintable = Lintable(outer)
+    children = handler.import_playbook_children(
+        lintable, "import_playbook", "inner.yml", "playbook"
+    )
+
+    assert len(children) == 1
+    assert children[0].path.name == "inner.yml"
+
+
 def test_import_playbook_children_extra_vars_recheck_fails(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
