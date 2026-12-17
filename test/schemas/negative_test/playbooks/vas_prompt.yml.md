@@ -54,7 +54,7 @@
     "params": {
       "additionalProperty": "tags"
     },
-    "schemaPath": "#/$defs/vars_prompt/additionalProperties"
+    "schemaPath": "#/additionalProperties"
   },
   {
     "instancePath": "/0",
