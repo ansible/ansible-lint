@@ -755,7 +755,10 @@ class HandleChildren:
         """Check a single playbook path and return Lintable list or (tag, message) on failure."""
         if not possible_path.exists():
             return ("not_found", f"Failed to find {name} playbook.")
-        if not self.app.runtime.has_playbook(str(possible_path)):
+        if (
+            possible_path.resolve() not in self.app.syntax_check_passed
+            and not self.app.runtime.has_playbook(str(possible_path))
+        ):
             if not is_collection and self._recheck_playbook_with_extra_vars(
                 possible_path
             ):
