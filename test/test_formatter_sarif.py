@@ -211,7 +211,8 @@ def test_validate_sarif_schema(
         pytest.param("playbook.yml", 2, id="1"),
     ),
 )
-def test_sarif_file(file: str, return_code: int) -> None:
+@pytest.mark.parametrize("output_format", ("full", "codeclimate", "sarif"))
+def test_sarif_file(file: str, return_code: int, output_format: str) -> None:
     """Test ability to dump sarif file (--sarif-file)."""
     with NamedTemporaryFile(
         mode="w", suffix=".sarif", prefix="output", encoding="utf-8"
@@ -220,6 +221,8 @@ def test_sarif_file(file: str, return_code: int) -> None:
             sys.executable,
             "-m",
             "ansiblelint",
+            "-f",
+            output_format,
             "--sarif-file",
             str(output_file.name),
         ]
@@ -227,6 +230,39 @@ def test_sarif_file(file: str, return_code: int) -> None:
         assert result.returncode == return_code
         assert os.path.exists(output_file.name)  # ruff:ignore[os-path-exists]
         assert pathlib.Path(output_file.name).stat().st_size > 0
+
+
+@pytest.mark.parametrize("output_format", ("full", "codeclimate"))
+def test_sarif_file_write_error_keeps_output(
+    tmp_path: pathlib.Path, output_format: str
+) -> None:
+    """Test that results print and mocks are removed when the --sarif-file write fails."""
+    (tmp_path / ".ansible-lint.yml").write_text("mock_modules:\n  - custom_sample\n")
+    (tmp_path / "playbook.yml").write_text(
+        "---\n"
+        "- name: test mocked module\n"
+        "  hosts: localhost\n"
+        "  tasks:\n"
+        "    - name: Run mocked module\n"
+        "      custom_sample:\n"
+    )
+    cmd = [
+        sys.executable,
+        "-m",
+        "ansiblelint",
+        "-f",
+        output_format,
+        "--sarif-file",
+        str(tmp_path / "missing" / "output.sarif"),
+        "playbook.yml",
+    ]
+    result = subprocess.run(
+        cmd, check=False, capture_output=True, text=True, cwd=tmp_path
+    )
+    assert result.returncode != 0
+    assert "name[casing]" in result.stdout
+    stub = tmp_path / ".ansible" / "ansible-lint-mocks" / "modules" / "custom_sample.py"
+    assert not stub.exists()
 
 
 @pytest.mark.parametrize(

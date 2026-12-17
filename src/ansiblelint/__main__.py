@@ -521,9 +521,10 @@ def main(argv: list[str] | None = None) -> int:
             sys.exit(RC.INVALID_CONFIG)
         fix(runtime_options=options, result=result, rules=rules)
 
-    app.render_matches(result.matches)
-
-    _perform_mockings_cleanup(app.options)
+    try:
+        app.render_matches(result.matches)
+    finally:
+        _perform_mockings_cleanup(app.options)
     if cache_dir_lock:
         cache_dir_lock.release()
         pathlib.Path(cache_dir_lock.lock_file).unlink(missing_ok=True)
