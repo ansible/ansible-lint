@@ -53,9 +53,7 @@ cpuset
 createfile
 dbservers
 deannotate
-delenv
 dellemc
-direnv
 doas
 dotconfig
 dzdo
@@ -117,6 +115,7 @@ nomatchestest
 norole
 nxos
 octals
+omap
 pathex
 pathing
 pathspecs
