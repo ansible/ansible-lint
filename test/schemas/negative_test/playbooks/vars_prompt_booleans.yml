@@ -1,0 +1,9 @@
+---
+- name: Fixture
+  hosts: localhost
+  vars_prompt:
+    - name: secret
+      prompt: Enter the secret
+      private: "yes" # <- invalid, neither a boolean nor a jinja template
+      confirm: 1 # <- invalid, neither a boolean nor a jinja template
+      unsafe: "true" # <- invalid, neither a boolean nor a jinja template
