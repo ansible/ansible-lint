@@ -102,6 +102,7 @@ from ansiblelint.types import (
     AnsibleJSON,
     AnsibleMapping,  # pyright: ignore[reportAttributeAccessIssue]
     AnsibleSequence,  # pyright: ignore[reportAttributeAccessIssue]
+    Origin,
     TrustedAsTemplate,
 )
 
@@ -191,6 +192,69 @@ def _make_dataloader() -> DataLoader:
     if hasattr(loader, "set_vault_secrets"):
         loader.set_vault_secrets(_get_vault_secrets())
     return loader
+
+
+def _collect_strings(data: Any, result: list[str]) -> None:
+    """Collect all string values from loaded YAML data."""
+    if isinstance(data, str):
+        result.append(data)
+    elif isinstance(data, Mapping):
+        for value in data.values():
+            _collect_strings(value, result)
+    elif isinstance(data, Sequence):
+        for item in data:
+            _collect_strings(item, result)
+
+
+@lru_cache(maxsize=256)
+def _unsafe_positions(content: str) -> frozenset[tuple[int, int]]:
+    """Return line and column of every string tagged with ``!unsafe``.
+
+    Only used with ansible-core >= 2.19. A trusted stream makes the loader
+    tag every string as a trusted template, except the ones under
+    ``!unsafe``. This is a separate load: the shared loaders stay unchanged.
+    """
+    if TrustedAsTemplate is None or Origin is None:  # pragma: no cover
+        return frozenset()
+    strings: list[str] = []
+    loader = AnsibleLoader(TrustedAsTemplate().tag(content))
+    try:
+        while True:
+            data = loader.get_data()
+            if data is None:
+                break
+            _collect_strings(data, strings)
+    except (AnsibleError, yaml.YAMLError):
+        return frozenset()
+    positions = set()
+    for value in strings:
+        origin = Origin.get_tag(value)
+        if origin and not TrustedAsTemplate.is_tagged_on(value):
+            positions.add((origin.line_num, origin.col_num))
+    return frozenset(positions)
+
+
+def is_unsafe_text(value: object, content: str) -> bool:
+    """Return True for a string tagged with ``!unsafe`` in the given file.
+
+    Ansible never templates such strings, so rules must not treat them as
+    Jinja templates. ``content`` is the text of the file the value was
+    loaded from.
+    """
+    if not isinstance(value, str):
+        return False
+    if TrustedAsTemplate is None or Origin is None:  # ansible-core < 2.19
+        from ansible.utils.unsafe_proxy import (  # pylint: disable=import-outside-toplevel
+            AnsibleUnsafe,
+        )
+
+        return isinstance(value, AnsibleUnsafe)
+    # Strings created by ansible-lint itself (for example when it splits
+    # free-form arguments) have no origin, so they are always checked.
+    origin = Origin.get_tag(value)
+    if origin is None or origin.line_num is None:
+        return False
+    return (origin.line_num, origin.col_num) in _unsafe_positions(content)
 
 
 def parse_yaml_from_file(filepath: str) -> AnsibleJSON:
