@@ -2,9 +2,42 @@
 
 from pathlib import Path
 
+import pytest
+
+from ansiblelint.file_utils import Lintable
 from ansiblelint.rules import RulesCollection
 from ansiblelint.runner import Runner
 from ansiblelint.testing import run_ansible_lint
+
+
+def test_import_playbook_resolves_distinct_paths(
+    tmp_path: Path,
+    default_rules_collection: RulesCollection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Resolve both import spellings without letting extra_vars move playbook_dir."""
+    subdir = tmp_path / "nested"
+    subdir.mkdir()
+    first = subdir / "first.yml"
+    second = tmp_path / "second.yml"
+    for path in (first, second):
+        path.write_text("---\n- name: Inner play\n  hosts: localhost\n")
+    site = tmp_path / "site.yml"
+    site.write_text(
+        '---\n- import_playbook: "{{ project_dir }}/first.yml"\n'
+        '- ansible.builtin.import_playbook: "{{ playbook_dir }}/second.yml"\n',
+    )
+    playbook = Lintable(site, kind="playbook")
+    runner = Runner(playbook, rules=default_rules_collection)
+    monkeypatch.setattr(
+        runner.app.options,
+        "extra_vars",
+        {"project_dir": "nested", "playbook_dir": "nested"},
+    )
+
+    children = runner.find_children(playbook)
+
+    assert {child.abspath for child in children} == {first, second}
 
 
 def test_task_hook_import_playbook(default_rules_collection: RulesCollection) -> None:
