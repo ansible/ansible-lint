@@ -1,8 +1,14 @@
 # ACK workflow migration
 
 `ansible/ansible-lint` was audited for AAP-103650. Its ACK event entry
-point is `.github/workflows/ack.yml`. The migration removes the privileged
-PR trigger rather than requesting an event-policy exception.
+point is `.github/workflows/ack.yml`. The PR check uses the read-only
+`pull_request` event.
+
+If GitHub reports a startup failure for that event, look up the run in
+**Settings → Actions → Policy insights**. Update the applicable execution
+policy to allow `pull_request` for `.github/workflows/ack.yml` in
+`ansible/ansible-lint`. Keep `merge_group` allowed for merge-queue checks.
+Retest by opening or updating a PR after the policy change.
 
 ## Checks and automation
 

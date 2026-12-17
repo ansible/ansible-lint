@@ -54,7 +54,6 @@ createfile
 dbservers
 deannotate
 dellemc
-direnv
 doas
 dotconfig
 dzdo
