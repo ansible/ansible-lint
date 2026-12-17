@@ -691,7 +691,10 @@ class HandleChildren:
         """Check a single playbook path and return Lintable list or (tag, message) on failure."""
         if not possible_path.exists():
             return ("not_found", f"Failed to find {name} playbook.")
-        if not self.app.runtime.has_playbook(str(possible_path)):
+        if (
+            possible_path.resolve() not in self.app.syntax_check_passed
+            and not self.app.runtime.has_playbook(str(possible_path))
+        ):
             if not is_collection and self._recheck_playbook_with_extra_vars(
                 possible_path
             ):
@@ -722,6 +725,15 @@ class HandleChildren:
         )
 
         for possible_path in possible_paths:
+            # The parent's syntax check already loaded every playbook it
+            # imports, so they passed too even if they were not linted
+            # themselves (eg. `ansible-lint site.yml`).
+            if (
+                not is_collection
+                and possible_path.exists()
+                and lintable.path.resolve() in self.app.syntax_check_passed
+            ):
+                self.app.syntax_check_passed.add(possible_path.resolve())
             result = self._resolve_playbook_path(
                 possible_path, is_collection, parent_type, v
             )
