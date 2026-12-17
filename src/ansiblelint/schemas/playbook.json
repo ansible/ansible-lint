@@ -1208,8 +1208,8 @@
       "additionalProperties": false,
       "properties": {
         "confirm": {
-          "title": "Confirm",
-          "type": "boolean"
+          "$ref": "#/$defs/templated-boolean",
+          "title": "Confirm"
         },
         "default": {
           "title": "Default",
@@ -1243,9 +1243,9 @@
           "type": "string"
         },
         "private": {
+          "$ref": "#/$defs/templated-boolean",
           "default": true,
-          "title": "Private",
-          "type": "boolean"
+          "title": "Private"
         },
         "prompt": {
           "title": "Prompt",
@@ -1257,10 +1257,10 @@
           "type": "integer"
         },
         "unsafe": {
+          "$ref": "#/$defs/templated-boolean",
           "default": false,
           "markdownDescription": "See [unsafe](https://docs.ansible.com/projects/ansible/latest/user_guide/playbooks_prompts.html#allowing-special-characters-in-vars-prompt-values)",
-          "title": "Unsafe",
-          "type": "boolean"
+          "title": "Unsafe"
         }
       },
       "required": [
