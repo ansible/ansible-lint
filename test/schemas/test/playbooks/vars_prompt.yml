@@ -9,3 +9,14 @@
     - name: password
       prompt: What is your password?
       default: "secret"
+
+- name: Fixture with templated booleans
+  hosts: localhost
+  vars:
+    prompt_for_secret: true
+  vars_prompt:
+    - name: secret
+      prompt: Enter the secret
+      private: "{{ prompt_for_secret }}"
+      confirm: "{{ prompt_for_secret | bool }}"
+      unsafe: "{{ not prompt_for_secret }}"
