@@ -103,3 +103,17 @@
         counter: "{{ result is skipped | ternary(1, 2) }}"
       ansible.builtin.debug:
         msg: "Hello, world {{ counter }}!"
+
+# https://github.com/ansible/ansible-lint/issues/5232
+- name: Task vars holding templates
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Build a dict from key=value pairs
+      ansible.builtin.set_fact:
+        result: "{{ dict(_pairs | map('split', '=', 1)) }}"
+        nested: "{{ dict(_nested['pairs'] | map('split', '=', 1)) }}"
+      vars:
+        _pairs: "{{ ['a=b'] }}"
+        _nested:
+          pairs: ["{{ 'c' ~ '=d' }}"]

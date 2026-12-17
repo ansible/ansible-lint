@@ -276,6 +276,29 @@ def _resolve_include_path(
         result = path_dwim(search_basedir, file_name)
 
 
+def _trust_templates(value: Any) -> Any:
+    """Return a copy of value with each string tagged as a trusted template.
+
+    ansible-core 2.19+ renders only trusted strings, and ansible-playbook trusts
+    vars loaded from playbooks and roles. Without the tag, a var holding a template
+    reaches the template as its own text instead of its rendered value.
+    A string with a lookup stays untrusted, so the lookup never runs while linting.
+    """
+    if TrustedAsTemplate is None:  # ansible-core < 2.19 renders untagged strings
+        return value
+    if isinstance(value, str):
+        return (
+            value
+            if has_lookup_function_calls(value)
+            else TrustedAsTemplate().tag(value)
+        )
+    if isinstance(value, Mapping):
+        return {key: _trust_templates(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_trust_templates(item) for item in value]
+    return value
+
+
 def ansible_templar(basedir: Path, templatevars: Any) -> Templar:
     """Create an Ansible Templar using templatevars."""
     # `basedir` is the directory containing the lintable file.
@@ -286,6 +309,7 @@ def ansible_templar(basedir: Path, templatevars: Any) -> Templar:
     if basedir.name == "tasks":
         basedir = basedir.parent
 
+    templatevars = _trust_templates(templatevars)
     dataloader = _make_dataloader()
     dataloader.set_basedir(str(basedir))
     templar = Templar(dataloader, variables=templatevars)
