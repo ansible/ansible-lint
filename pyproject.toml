@@ -1,4 +1,4 @@
-# cspell: ignore FURB xunit
+# cspell: ignore direnv FURB xunit
 #:tombi schema.strict = false
 
 [project]
