@@ -690,10 +690,21 @@ class Runner:
         add_all_plugin_dirs(str(basedir.resolve()))  # type: ignore[no-untyped-call]
 
         if k in delegate_map and v:
+            template_vars: dict[str, Any] = {
+                "playbook_dir": PLAYBOOK_DIR or str(basedir.resolve()),
+            }
+            if (
+                k in ("import_playbook", "ansible.builtin.import_playbook")
+                and self.app.options.extra_vars
+            ):
+                template_vars = {
+                    **self.app.options.extra_vars,
+                    **template_vars,
+                }
             v = template(
                 basedir,
                 v,
-                {"playbook_dir": PLAYBOOK_DIR or str(basedir.resolve())},
+                template_vars,
                 fail_on_undefined=False,
             )
             return delegate_map[k](lintable, k, v, parent_type)
