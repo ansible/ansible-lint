@@ -18,7 +18,29 @@ if TYPE_CHECKING:
 
 RE_JINJA = re.compile(r"{{ (.*?) }}")
 RE_QUOTED_STRING = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
+# Jinja expressions that only name a value, like ``item.when`` or ``flags[0]``.
+RE_VALUE_REFERENCE = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*|\[[^\[\]]*\])*$",
+)
+# Jinja boolean literals name a value too, but theirs is known to be boolean.
+JINJA_BOOLEAN_LITERALS = frozenset({"true", "false", "True", "False"})
 _WHEN_KEYS = ("when", "changed_when", "failed_when")
+
+
+def _is_value_reference(expression: str) -> bool:
+    """Return whether the expression only names a value instead of computing one.
+
+    Ansible evaluates a conditional that is wrapped in ``{{ }}`` as
+    indirection: the value the expression points at is evaluated as the
+    condition itself. Stripping the delimiters replaces that indirection with
+    a direct reference, so the value would become the condition instead of
+    being evaluated. As the type of the referenced value is unknown, the
+    correction is not applied in that case.
+    """
+    expression = expression.strip()
+    if expression in JINJA_BOOLEAN_LITERALS:
+        return False
+    return bool(RE_VALUE_REFERENCE.match(expression))
 
 
 def _strip_redundant_jinja(value: str) -> str:
@@ -26,6 +48,11 @@ def _strip_redundant_jinja(value: str) -> str:
         inner = quoted[1:-1]
         if "{{" in inner:
             # {{ }} embedded in a quoted string changes meaning if stripped; skip it
+            return value
+    for expression in RE_JINJA.findall(value):
+        if _is_value_reference(expression):
+            # {{ }} around a reference to a value is resolved by Ansible as
+            # indirection, so stripping it changes the meaning; skip it
             return value
     return RE_JINJA.sub(r"\1", value)
 
@@ -173,7 +200,10 @@ if "pytest" in sys.modules:
 
     def test_transform_when_value_preserves_non_strings() -> None:
         """Autofix must leave non-string when list items untouched."""
-        assert _transform_when_value([True, "{{ foo }}", 1]) == ([True, "foo", 1], True)
+        assert _transform_when_value([True, "{{ x == y }}", 1]) == (
+            [True, "x == y", 1],
+            True,
+        )
         assert _transform_when_value(True) == (True, False)
 
     def test_transform_for_roles_skips_shorthand_strings() -> None:
@@ -181,24 +211,48 @@ if "pytest" in sys.modules:
         roles: list[Any] = [
             "geerlingguy.nginx",
             {"role": "demo", "when": "{{ bar }}"},
+            {"role": "demo2", "when": "{{ x == y }}"},
         ]
         transform_for_roles(roles, key_to_check=_WHEN_KEYS)
         assert roles[0] == "geerlingguy.nginx"
-        assert roles[1]["when"] == "bar"
+        # A reference to a value is left untouched, ...
+        assert roles[1]["when"] == "{{ bar }}"
+        # ... while an expression computing a boolean is corrected.
+        assert roles[2]["when"] == "x == y"
 
     def test_strip_redundant_jinja_skips_quoted_templates() -> None:
         """Autofix must skip templates embedded in a quoted string."""
-        assert _strip_redundant_jinja("{{ foo }}") == "foo"
         assert _strip_redundant_jinja("'{{ v }}' == '8'") == "'{{ v }}' == '8'"
         assert (
             _strip_redundant_jinja('not "version={{ v }}" in stdout')
             == 'not "version={{ v }}" in stdout'
         )
 
+    def test_strip_redundant_jinja_skips_value_references() -> None:
+        """Autofix must skip templates that only name a value.
+
+        Ansible resolves those as indirection, evaluating the value the
+        expression points at as the condition, so stripping the delimiters
+        would change the meaning of the construct.
+        """
+        assert _strip_redundant_jinja("{{ item.when }}") == "{{ item.when }}"
+        assert _strip_redundant_jinja("{{ foo }}") == "{{ foo }}"
+        assert _strip_redundant_jinja("{{ flags[0] }}") == "{{ flags[0] }}"
+        assert _strip_redundant_jinja("{{ foo }}{{ bar }}") == "{{ foo }}{{ bar }}"
+        # Boolean literals and expressions computing a boolean are corrected.
+        assert _strip_redundant_jinja("{{ false }}") == "false"
+        assert _strip_redundant_jinja("{{ x == y }}") == "x == y"
+
     def test_strip_redundant_jinja_handles_escaped_quotes() -> None:
         """An escaped quote must not be mistaken for the closing delimiter."""
         escaped = r"'it\'s {{ v }}' == x"
         assert _strip_redundant_jinja(escaped) == escaped
+        # A reference to a value is left alone, ...
         assert _strip_redundant_jinja('{{ ansible_facts["os_family"] }}') == (
-            'ansible_facts["os_family"]'
+            '{{ ansible_facts["os_family"] }}'
         )
+        # ... while an expression comparing them is corrected, without the
+        # quotes inside it being mistaken for the end of the template.
+        assert _strip_redundant_jinja(
+            '{{ ansible_facts["os_family"] == "Debian" }}'
+        ) == ('ansible_facts["os_family"] == "Debian"')

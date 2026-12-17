@@ -37,3 +37,14 @@
       ansible.builtin.debug:
         msg: text
       when: "'{{ v }}' == '8'"
+
+# The template only names a value; Ansible resolves that as indirection and
+# evaluates the value as the condition itself, so stripping the delimiters
+# would change the meaning of the construct, so skip it.
+- name: Six
+  hosts: all
+  tasks:
+    - name: Test when with a jinja2 template naming a value # noqa: jinja[spacing]
+      ansible.builtin.debug:
+        msg: text
+      when: "{{ item.when }}"
