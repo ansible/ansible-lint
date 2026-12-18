@@ -108,3 +108,7 @@
           - 409183694
           - 409203825
           - 409201541
+
+    - name: Templated option set by its alias should pass (Bug 4568)
+      ansible.builtin.apt:
+        update-cache: "{{ apt_update_cache }}"
