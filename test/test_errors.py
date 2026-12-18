@@ -2,6 +2,7 @@
 
 import pytest
 
+from ansiblelint._internal.rules import LoadingFailureRule, WarningRule
 from ansiblelint.errors import MatchError
 
 
@@ -21,5 +22,13 @@ def test_matcherror() -> None:
     # str and repr are for the moment the same
     assert str(match) == repr(match)
 
-    # tests implicit level
-    assert match.level == "warning"
+    # tests implicit level: the default rule is internal-error, which
+    # is not configurable and always an error
+    assert match.level == "error"
+
+
+def test_internal_rule_levels() -> None:
+    """Internal rules are errors, except for the warning rule."""
+    assert MatchError(rule=LoadingFailureRule()).level == "error"
+    assert MatchError(rule=WarningRule()).level == "warning"
+    assert MatchError(rule=LoadingFailureRule(), ignored=True).level == "warning"

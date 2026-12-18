@@ -105,12 +105,15 @@ class MatchError(ValueError):
     @functools.cached_property
     def level(self) -> str:
         """Return the level of the rule: error, warning or notice."""
-        if (
-            not self.ignored
-            and self.rule.options
-            and {self.tag, self.rule.id, *self.rule.tags}.isdisjoint(
-                self.rule.options.warn_list,
-            )
+        if self.ignored:
+            return "warning"
+        if self.rule.options is None:
+            # Internal rules (load-failure, parser-error, internal-error)
+            # are not configurable, so warn_list does not apply to them.
+            # They are always errors, except for the warning rule itself.
+            return "warning" if self.rule.id == "warning" else "error"
+        if {self.tag, self.rule.id, *self.rule.tags}.isdisjoint(
+            self.rule.options.warn_list,
         ):
             return "error"
         return "warning"
