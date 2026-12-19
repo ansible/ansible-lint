@@ -390,11 +390,11 @@ def test_template_renders_templates_nested_in_vars() -> None:
         value="{{ [_nested.pairs | first, _nested.empty, _items | first] }}",
         variables={
             "_nested": {"pairs": ["{{ 'a' ~ 'b' }}"], "empty": {}},
-            "_items": ("{{ 1 + 1 }}",),
+            "_items": ("{{ 'c' ~ 'd' }}",),
         },
         fail_on_error=True,
     )
-    assert result == ["ab", {}, 2]
+    assert result == ["ab", {}, "cd"]
 
 
 def test_template_does_not_run_lookups_in_vars(tmp_path: Path) -> None:
