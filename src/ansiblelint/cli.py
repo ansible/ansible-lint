@@ -34,7 +34,7 @@ try:
     import argcomplete
 
     HAS_ARGCOMPLETE = True
-except ImportError:
+except ImportError:  # pragma: no cover
     HAS_ARGCOMPLETE = False
 
 if TYPE_CHECKING:
