@@ -92,10 +92,9 @@ def _task_option_key(
     options: dict[str, Any], name: str, argument_spec: dict[str, Any]
 ) -> str:
     """Return the option name, or the alias the task uses for it."""
-    if name in options:
-        return name
     aliases: list[str] = argument_spec.get(name, {}).get("aliases") or []
-    for alias in aliases:
+    # ansible-core validates the value of the last alias set in the task.
+    for alias in reversed(aliases):
         if alias in options:
             return alias
     return name

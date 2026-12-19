@@ -9,7 +9,7 @@ import pytest
 
 from ansiblelint.file_utils import Lintable
 from ansiblelint.rules import RulesCollection
-from ansiblelint.rules.args import ArgsRule
+from ansiblelint.rules.args import ArgsRule, _task_option_key
 from ansiblelint.runner import Runner
 
 if TYPE_CHECKING:
@@ -150,3 +150,22 @@ def test_args_rule_skips_when_resolved_path_is_lint_mock(
         file=Lintable("test.yml", kind="tasks"),
     )
     assert results == []
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    (
+        pytest.param({"update_cache": True}, "update_cache", id="name"),
+        pytest.param({"update-cache": True}, "update-cache", id="alias"),
+        pytest.param(
+            {"update_cache": True, "update-cache": False},
+            "update-cache",
+            id="name_and_alias",
+        ),
+        pytest.param({}, "update_cache", id="missing"),
+    ),
+)
+def test_task_option_key(options: dict[str, Any], expected: str) -> None:
+    """Find the task key whose value ansible-core validates."""
+    argument_spec = {"update_cache": {"type": "bool", "aliases": ["update-cache"]}}
+    assert _task_option_key(options, "update_cache", argument_spec) == expected
