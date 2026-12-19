@@ -104,6 +104,26 @@
       ansible.builtin.debug:
         msg: "Hello, world {{ counter }}!"
 
+- name: Bug https://github.com/ansible/ansible-lint/issues/4647
+  hosts: localhost
+  vars:
+    go_template: &go_template !unsafe "{{ $labels.instance }}"
+  tasks:
+    - name: Values marked with !unsafe are never templated by Ansible
+      ansible.builtin.debug:
+        msg: !unsafe "{{ $testvar }}"
+
+    - name: Unsafe value reused through a YAML anchor
+      ansible.builtin.debug:
+        msg: *go_template
+
+    - name: Unsafe applies to nested values
+      ansible.builtin.set_fact:
+        alert: !unsafe
+          summary: "{{ $labels.instance }}"
+          targets:
+            - "{{ $labels.job }}"
+
 # https://github.com/ansible/ansible-lint/issues/5232
 - name: Task vars holding templates
   hosts: localhost
