@@ -197,18 +197,80 @@ def test_block_scalar_noqa_edge_cases(
     assert explicit_matches[0].tag == "jinja[spacing]"
     assert explicit_matches[0].lineno == 5
 
-    # 3. !!omap (CommentedOrderedMap where lc.data is None) must not crash.
+    # 3. !!omap (CommentedOrderedMap where lc.data is None) must not crash or
+    # promote an unresolved directive to SKIPPED_RULES_KEY.
+    # PyYAML loads !!omap entries as tuples so jinja[spacing] does not inspect
+    # them directly even without noqa; check metadata here and verify
+    # end-to-end non-leakage on a playbook task below (where SKIPPED_RULES_KEY
+    # actually suppresses the task match).
     vars_file.write_text(
         "---\n"
         "test_role_omap: !!omap\n"
         "  - test_role_a: |- # noqa: jinja[spacing]\n"
-        "      {{foo}}\n",
+        "      {{foo}}\n"
+        "  - test_role_b: |-\n"
+        "      {{bar}}\n",
         encoding="utf-8",
     )
     omap_lintable = Lintable(vars_file)
     omap_data = append_skipped_rules({}, omap_lintable)
-    assert omap_data[SKIPPED_RULES_KEY] == ["jinja[spacing]"]
+    assert omap_data[SKIPPED_RULES_KEY] == []
+    assert dict(omap_lintable.line_skips) == {}
+
+    task_playbook = tmp_path / "omap_playbook.yml"
+    task_playbook.write_text(
+        "---\n"
+        "- name: Play\n"
+        "  hosts: localhost\n"
+        "  tasks:\n"
+        "    - name: Show\n"
+        "      vars:\n"
+        "        pairs: !!omap\n"
+        "          - a: |- # noqa: jinja[spacing]\n"
+        "              {{foo}}\n"
+        "      ansible.builtin.debug:\n"
+        '        msg: "{{bar}}"\n',
+        encoding="utf-8",
+    )
+    task_matches = Runner(task_playbook, rules=default_rules_collection).run()
+    assert len(task_matches) == 1
+    assert task_matches[0].tag == "jinja[spacing]"
+    assert task_matches[0].lineno == 11
+
+
+def test_vars_block_scalar_separate_line_noqa(
+    tmp_path: Path,
+    default_rules_collection: RulesCollection,
+) -> None:
+    """Ensure separate-line block-scalar noqa suppresses both key and value rules."""
+    vars_file = tmp_path / "roles" / "test_role" / "vars" / "main.yml"
+    vars_file.parent.mkdir(parents=True)
+    vars_file.write_text(
+        "---\nbad_name:\n  |- # noqa: var-naming[no-role-prefix]\n  value\n",
+        encoding="utf-8",
+    )
+    lintable = Lintable(vars_file)
+    append_skipped_rules({}, lintable)
+    assert dict(lintable.line_skips) == {
+        2: {"var-naming[no-role-prefix]"},
+        3: {"var-naming[no-role-prefix]"},
+    }
     assert Runner(vars_file, rules=default_rules_collection).run() == []
+
+    vars_file.write_text(
+        "---\n"
+        "bad_name:\n"
+        "  |- # noqa: var-naming[no-role-prefix] jinja[spacing]\n"
+        "  {{foo}}\n"
+        "test_role_unignored:\n"
+        "  |-\n"
+        "  {{bar}}\n",
+        encoding="utf-8",
+    )
+    matches = Runner(vars_file, rules=default_rules_collection).run()
+    assert len(matches) == 1
+    assert matches[0].tag == "jinja[spacing]"
+    assert matches[0].lineno == 6
 
 
 def test_block_scalar_noqa_fix_preserves_file(tmp_path: Path) -> None:

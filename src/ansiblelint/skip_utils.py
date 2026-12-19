@@ -298,13 +298,35 @@ def _continue_skip_next_lines(
             )
 
 
-def _block_scalar_comment_line(obj: Any, key: Any, slot: int) -> int | None:
-    """Return 1-based line number for a block-scalar header comment."""
+def _block_scalar_comment_lines(obj: Any, key: Any, slot: int) -> tuple[int, ...]:
+    """Return 1-based line numbers for a block-scalar header comment."""
     lc_entry = obj.lc.data.get(key) if obj.lc.data else None
     if lc_entry is None:
-        return None
-    lc_index = 0 if isinstance(obj, list) or slot < 2 else 2
-    return int(lc_entry[lc_index]) + 1
+        return ()
+    key_line = int(lc_entry[0]) + 1
+    if isinstance(obj, list) or slot < 2:
+        return (key_line,)
+    value_line = int(lc_entry[2]) + 1
+    return (key_line,) if value_line == key_line else (key_line, value_line)
+
+
+def _record_line_skips(
+    lintable: Lintable,
+    lines: tuple[int, ...],
+    comment_str: str,
+) -> None:
+    """Record noqa skips from a comment on each resolved 1-based line number."""
+    if not _noqa_comment_re.match(comment_str):
+        return
+    stripped = comment_str.strip()
+    for line in lines:
+        lintable.line_skips[line].update(
+            get_rule_skips_from_line(
+                stripped,
+                lintable=lintable,
+                lineno=line,
+            ),
+        )
 
 
 def _get_rule_skips_from_yaml(
@@ -332,25 +354,20 @@ def _get_rule_skips_from_yaml(
                 for item in (sublist if isinstance(sublist, list) else [sublist])
             ]
             for slot, v in flat_entry:
-                line: int | None
+                lines: tuple[int, ...]
                 if isinstance(v, CommentToken):
                     comment_str = v.value
-                    line = v.start_mark.line + 1  # ruamel line numbers start at 0
+                    lines = (v.start_mark.line + 1,)  # ruamel line numbers start at 0
                 elif isinstance(v, str) and is_item:
                     comment_str = v
-                    line = _block_scalar_comment_line(obj, key, slot)
+                    lines = _block_scalar_comment_lines(obj, key, slot)
+                    if not lines:
+                        continue
                 else:  # pragma: no cover
                     continue
                 if is_item:
                     comment_strings.append(comment_str)
-                if line is not None and _noqa_comment_re.match(comment_str):
-                    lintable.line_skips[line].update(
-                        get_rule_skips_from_line(
-                            comment_str.strip(),
-                            lintable=lintable,
-                            lineno=line,
-                        ),
-                    )
+                _record_line_skips(lintable, lines, comment_str)
         if isinstance(obj, dict):
             for val in obj.values():
                 if isinstance(val, dict | list):
