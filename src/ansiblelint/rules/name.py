@@ -313,6 +313,11 @@ class NameRule(AnsibleLintRule, TransformMixin):
 
 
 if "pytest" in sys.modules:
+    import pytest
+    from ruamel.yaml.comments import CommentedMap, CommentedSeq
+
+    # pylint: disable=ungrouped-imports
+    from ansiblelint.errors import MatchError
     from ansiblelint.rules import RulesCollection
     from ansiblelint.runner import Runner
 
@@ -424,3 +429,32 @@ if "pytest" in sys.modules:
         name_rule = NameRule()
         result = name_rule._prefix_check("Foo", None, 1)  # ruff:ignore[private-member-access]
         assert len(result) == 0
+
+    @pytest.mark.parametrize(
+        ("kind", "expected_name", "expected_fixed"),
+        (
+            pytest.param("handlers", "restart apache", False, id="handlers"),
+            pytest.param("tasks", "Restart apache", True, id="tasks"),
+        ),
+    )
+    def test_name_casing_transform_keeps_handler_name(
+        kind: str,
+        expected_name: str,
+        expected_fixed: bool,
+    ) -> None:
+        """The name[casing] fix leaves a handler name alone and does not mark the match fixed."""
+        name_rule = NameRule()
+        lintable = Lintable(f"{kind}/main.yml", content="", kind=kind)  # type: ignore[arg-type]
+        match = MatchError(
+            message="All names should start with an uppercase letter.",
+            lintable=lintable,
+            tag="name[casing]",
+            rule=name_rule,
+        )
+        match.yaml_path = [0]
+        data = CommentedSeq([CommentedMap({"name": "restart apache"})])
+
+        name_rule.transform(match, lintable, data)
+
+        assert data[0]["name"] == expected_name
+        assert match.fixed is expected_fixed
