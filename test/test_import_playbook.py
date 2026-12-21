@@ -10,7 +10,11 @@ from ansiblelint.testing import run_ansible_lint
 def test_task_hook_import_playbook(default_rules_collection: RulesCollection) -> None:
     """Assures import_playbook includes are recognized."""
     playbook_path = "examples/playbooks/playbook-parent.yml"
-    runner = Runner(playbook_path, rules=default_rules_collection)
+    runner = Runner(
+        playbook_path,
+        rules=default_rules_collection,
+        _skip_ansible_syntax_check=False,
+    )
     results = runner.run()
 
     results_text = str(results)
@@ -39,7 +43,11 @@ def test_import_playbook_invalid(
 ) -> None:
     """Assures import_playbook from collection."""
     playbook_path = "examples/playbooks/test_import_playbook_invalid.yml"
-    runner = Runner(playbook_path, rules=default_rules_collection)
+    runner = Runner(
+        playbook_path,
+        rules=default_rules_collection,
+        _skip_ansible_syntax_check=False,
+    )
     results = runner.run()
 
     assert len(runner.lintables) == 1
@@ -60,7 +68,11 @@ def test_import_playbook_extra_vars(tmp_path: Path) -> None:
         "---\n- name: Import inner\n  ansible.builtin.import_playbook: inner.yml\n",
     )
 
-    result = run_ansible_lint("outer.yml", cwd=tmp_path)
+    result = run_ansible_lint(
+        "--allow-unsafe-syntax-check",
+        "outer.yml",
+        cwd=tmp_path,
+    )
 
     # Without extra_vars propagation, inner.yml fails its syntax check and is
     # silently dropped, leaving only one file processed while the run exits 0.
@@ -80,7 +92,11 @@ def test_import_playbook_no_extra_vars(tmp_path: Path) -> None:
         "---\n- name: Import inner\n  ansible.builtin.import_playbook: inner.yml\n",
     )
 
-    result = run_ansible_lint("outer.yml", cwd=tmp_path)
+    result = run_ansible_lint(
+        "--allow-unsafe-syntax-check",
+        "outer.yml",
+        cwd=tmp_path,
+    )
 
     # Without extra_vars, the imported playbook fails syntax check and is dropped.
     # Only outer.yml is processed.
@@ -100,7 +116,11 @@ def test_import_playbook_extra_vars_still_fails(tmp_path: Path) -> None:
         "---\n- name: Import inner\n  ansible.builtin.import_playbook: inner.yml\n",
     )
 
-    result = run_ansible_lint("outer.yml", cwd=tmp_path)
+    result = run_ansible_lint(
+        "--allow-unsafe-syntax-check",
+        "outer.yml",
+        cwd=tmp_path,
+    )
 
     # The re-check with extra_vars still fails because undefined_var is not defined.
     assert "Failed to load" in result.stderr

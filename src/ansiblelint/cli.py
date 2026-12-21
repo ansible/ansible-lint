@@ -495,6 +495,12 @@ def get_cli_parser() -> argparse.ArgumentParser:
         help="Disable installation of requirements.yml and schema refreshing",
     )
     parser.add_argument(
+        "--allow-unsafe-syntax-check",
+        action="store_true",
+        default=False,
+        help="Run ansible-playbook --syntax-check for trusted content. Project plugins may execute.",
+    )
+    parser.add_argument(
         "--version",
         action="store_true",
     )

@@ -2,35 +2,20 @@
 
 from __future__ import annotations
 
-import sys
+import stat
 from pathlib import Path
-from types import ModuleType
-from typing import TYPE_CHECKING, Any, NoReturn
 
 import pytest
 from ansible import constants as ansible_constants
-from ansible.cli import CLI
 from ansible.errors import AnsibleError
 
 from ansiblelint import utils
-
-if TYPE_CHECKING:
-    from ansible.parsing.dataloader import DataLoader
 
 # vault_encrypted.yml is encrypted with .vault_pass (secret123)
 # and contains: {"my_secret": "test_value"}
 VAULT_ENCRYPTED_FILE = str(
     Path(__file__).parent.parent / "examples/playbooks/vars/vault_encrypted.yml"
 )
-
-
-class _SystemExitModule(ModuleType):
-    """Stand-in for ansible.cli that raises SystemExit on attribute access."""
-
-    def __getattr__(self, name: str) -> NoReturn:
-        """Mimic the import-time locale check in ansible.cli, which exits."""
-        msg = "ERROR: Ansible requires the locale encoding to be UTF-8"
-        raise SystemExit(msg)
 
 
 def test_vault_secrets_loaded(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -67,44 +52,24 @@ def test_vault_secrets_bad_file(monkeypatch: pytest.MonkeyPatch) -> None:
     assert secret.bytes == b"x"
 
 
-def test_vault_secrets_import_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Dummy password is used when importing ansible.cli raises SystemExit."""
-    monkeypatch.setattr(utils, "_vault_secrets", None)
-    monkeypatch.setitem(sys.modules, "ansible.cli", _SystemExitModule("ansible.cli"))
-    secrets = utils._get_vault_secrets()  # ruff:ignore[private-member-access]
-    assert len(secrets) == 1
-    _vault_id, secret = secrets[0]
-    assert secret.bytes == b"x"
-
-
-def test_vault_secrets_without_initialize_context(
+def test_vault_password_script_is_not_executed(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    """Older setup_vault_secrets signatures without initialize_context work."""
+    """Configured executable vault files are untrusted and must not run."""
+    marker = tmp_path / "vault-script-ran"
+    script = tmp_path / "vault-password"
+    script.write_text(f"#!/bin/sh\ntouch {marker}\necho secret\n", encoding="utf-8")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setattr(utils, "_vault_secrets", None)
-    fake_secrets: list[tuple[str, Any]] = [("default", object())]
-    captured: dict[str, Any] = {"calls": 0}
+    monkeypatch.setattr(ansible_constants, "DEFAULT_VAULT_IDENTITY_LIST", [])
+    monkeypatch.setattr(ansible_constants, "DEFAULT_VAULT_PASSWORD_FILE", str(script))
 
-    def fake_setup_vault_secrets(
-        _loader: DataLoader,
-        vault_ids: list[str],
-        ask_vault_pass: bool,
-        auto_prompt: bool,
-    ) -> list[tuple[str, Any]]:
-        """Match the setup_vault_secrets signature before ansible-core 2.19."""
-        captured["calls"] += 1
-        captured["vault_ids"] = vault_ids
-        captured["ask_vault_pass"] = ask_vault_pass
-        captured["auto_prompt"] = auto_prompt
-        return fake_secrets
+    secrets = utils._get_vault_secrets()  # ruff:ignore[private-member-access]
 
-    monkeypatch.setattr(CLI, "setup_vault_secrets", fake_setup_vault_secrets)
-    assert utils._get_vault_secrets() is fake_secrets  # ruff:ignore[private-member-access]
-    assert utils._get_vault_secrets() is fake_secrets  # ruff:ignore[private-member-access]
-    # A strict signature above also proves initialize_context was not passed.
-    assert captured["calls"] == 1  # second call is served from the cache
-    assert captured["ask_vault_pass"] is False
-    assert captured["auto_prompt"] is False
+    assert len(secrets) == 1
+    assert secrets[0][1].bytes == b"x"
+    assert not marker.exists()
 
 
 def test_make_dataloader_without_set_vault_secrets(

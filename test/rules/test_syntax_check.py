@@ -49,7 +49,13 @@ def test_get_ansible_syntax_check_matches(
         kind="playbook",
     )
 
-    result = sorted(Runner(lintable, rules=default_rules_collection).run())
+    result = sorted(
+        Runner(
+            lintable,
+            rules=default_rules_collection,
+            _skip_ansible_syntax_check=False,
+        ).run()
+    )
 
     assert len(result) == len(expected_results)
     for index, expected in enumerate(expected_results):
@@ -65,7 +71,11 @@ def test_get_ansible_syntax_check_matches(
 def test_empty_playbook(default_rules_collection: RulesCollection) -> None:
     """Validate detection of empty-playbook."""
     lintable = Lintable("examples/playbooks/empty_playbook.yml", kind="playbook")
-    result = Runner(lintable, rules=default_rules_collection).run()
+    result = Runner(
+        lintable,
+        rules=default_rules_collection,
+        _skip_ansible_syntax_check=False,
+    ).run()
     assert result[0].lineno == 1
     # We internally convert absolute paths returned by ansible into paths
     # relative to current directory.
@@ -86,7 +96,11 @@ def test_extra_vars_passed_to_command(
     }
     lintable = Lintable("examples/playbooks/extra_vars.yml", kind="playbook")
 
-    result = Runner(lintable, rules=default_rules_collection).run()
+    result = Runner(
+        lintable,
+        rules=default_rules_collection,
+        _skip_ansible_syntax_check=False,
+    ).run()
 
     assert not result
 
@@ -94,7 +108,11 @@ def test_extra_vars_passed_to_command(
 def test_syntax_check_role(default_rules_collection: RulesCollection) -> None:
     """Validate syntax check of a broken role."""
     lintable = Lintable("examples/playbooks/roles/invalid_due_syntax", kind="role")
-    result = Runner(lintable, rules=default_rules_collection).run()
+    result = Runner(
+        lintable,
+        rules=default_rules_collection,
+        _skip_ansible_syntax_check=False,
+    ).run()
     assert len(result) == 1, result
     assert result[0].lineno == 2
     assert result[0].filename == "examples/roles/invalid_due_syntax/tasks/main.yml"

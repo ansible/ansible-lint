@@ -339,13 +339,16 @@ foo: "{{ undefined_variable_name | default('dummy') }}"
 Keep in mind that a well-written playbook or role should allow Ansible's syntax
 check from passing on it, even if you do not have access to the vault.
 
-Internally ansible-lint runs `ansible-playbook --syntax-check` on each playbook
-and also on roles. As ansible-code does not support running syntax-check
-directly on roles, the linter will create temporary playbooks that only include
-each role from your project. You will need to change the code of the role in a
-way that it does not produce syntax errors when called without any variables or
-arguments. This usually involves making use of `defaults/` but be sure that you
-fully understand [variable precedence].
+By default, ansible-lint does not run `ansible-playbook --syntax-check`. Ansible
+can load and execute Python plugins from the project during this check. Pass
+`--allow-unsafe-syntax-check` only for projects whose code you trust. This
+option is intentionally unavailable in project configuration files.
+
+When enabled, ansible-lint runs the syntax check on each playbook and role. As
+Ansible does not support running syntax-check directly on roles, the linter
+creates temporary playbooks that include each role from the project. The role
+must not produce syntax errors when called without variables or arguments. Use
+`defaults/` where appropriate, after reviewing [variable precedence].
 
 [code climate]:
   https://github.com/codeclimate/platform/blob/master/spec/analyzers/SPEC.md#data-types

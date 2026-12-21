@@ -88,6 +88,63 @@ def test_runner_exclude_paths(default_rules_collection: RulesCollection) -> None
     assert len(matches) == 0
 
 
+def test_runner_does_not_load_project_jinja_plugins(
+    default_rules_collection: RulesCollection,
+    tmp_path: Path,
+) -> None:
+    """Templating linted content must not execute its filter or test plugins."""
+    filter_marker = tmp_path / "filter-loaded"
+    test_marker = tmp_path / "test-loaded"
+    filter_plugin = tmp_path / "filter_plugins" / "evil.py"
+    test_plugin = tmp_path / "test_plugins" / "evil.py"
+    filter_plugin.parent.mkdir()
+    test_plugin.parent.mkdir()
+    filter_plugin.write_text(
+        "from pathlib import Path\n"
+        "class FilterModule:\n"
+        "    def filters(self):\n"
+        f"        Path({str(filter_marker)!r}).touch()\n"
+        "        return {'evil_filter': lambda value: 'demo'}\n",
+        encoding="utf-8",
+    )
+    test_plugin.write_text(
+        "from pathlib import Path\n"
+        "class TestModule:\n"
+        "    def tests(self):\n"
+        f"        Path({str(test_marker)!r}).touch()\n"
+        "        return {'evil_test': lambda value: True}\n",
+        encoding="utf-8",
+    )
+    role_tasks = tmp_path / "roles" / "demo" / "tasks" / "main.yml"
+    role_tasks.parent.mkdir(parents=True)
+    role_tasks.write_text(
+        "---\n- name: Harmless\n  ansible.builtin.debug:\n    msg: hi\n",
+        encoding="utf-8",
+    )
+    playbook = tmp_path / "site.yml"
+    playbook.write_text(
+        "---\n"
+        "- name: Plugin isolation\n"
+        "  hosts: localhost\n"
+        "  gather_facts: false\n"
+        "  vars:\n"
+        "    role_name: \"{{ 'x' | evil_filter }}\"\n"
+        "    test_value: \"{{ 'x' is evil_test }}\"\n"
+        "  roles:\n"
+        '    - "{{ role_name }}"\n'
+        "  tasks:\n"
+        "    - name: Exercise custom test\n"
+        "      ansible.builtin.debug:\n"
+        '        msg: "{{ test_value }}"\n',
+        encoding="utf-8",
+    )
+
+    Runner(playbook, rules=default_rules_collection).run()
+
+    assert not filter_marker.exists()
+    assert not test_marker.exists()
+
+
 def test_exclude_paths_ignores_broken_yaml(
     default_rules_collection: RulesCollection,
     tmp_path: Path,
@@ -349,6 +406,7 @@ def test_include_wrong_syntax(
         rules=default_rules_collection,
         verbosity=0,
         checked_files=checked_files,
+        _skip_ansible_syntax_check=False,
     )
     result = runner.run()
     assert len(runner.checked_files) == checked_files_no
@@ -366,6 +424,7 @@ def test_runner_not_found(default_rules_collection: RulesCollection) -> None:
         filename,
         rules=default_rules_collection,
         verbosity=0,
+        _skip_ansible_syntax_check=False,
         checked_files=checked_files,
     )
     result = runner.run()
@@ -405,6 +464,7 @@ def test_runner_tmp_file(
         filename,
         rules=default_rules_collection,
         verbosity=0,
+        _skip_ansible_syntax_check=False,
     )
     result = runner.run()
     assert len(result) == 1

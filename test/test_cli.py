@@ -283,3 +283,17 @@ def test_offline_config_used_when_no_cli(base_arguments: list[str]) -> None:
         result = cli.merge_config(file_config, cli_config)
 
     assert result.offline is True
+
+
+def test_unsafe_syntax_check_is_cli_only(
+    base_arguments: list[str],
+    tmp_path: Path,
+) -> None:
+    """Project configuration cannot opt untrusted content into execution."""
+    config = cli.get_config([*base_arguments, "--allow-unsafe-syntax-check"])
+    assert config.allow_unsafe_syntax_check is True
+
+    config_file = tmp_path / ".ansible-lint"
+    config_file.write_text("allow_unsafe_syntax_check: true\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"^3$"):
+        cli.get_config([*base_arguments, "-c", str(config_file)])
