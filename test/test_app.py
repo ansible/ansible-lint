@@ -368,3 +368,35 @@ def test_get_app_moves_existing_cache_dir_to_front(
     cache_target = str(app.runtime.cache_dir / "collections")
     assert app.runtime.config.collections_paths[0] == cache_target
     assert app.runtime.config.collections_paths.count(cache_target) == 1
+
+
+def test_report_summary_shows_per_rule_profile() -> None:
+    """Ensure each violation row reports the profile of its own rule."""
+    from unittest.mock import patch
+
+    from ansiblelint.app import get_app
+    from ansiblelint.config import PROFILES
+    from ansiblelint.stats import SummarizedResults, TagStats
+
+    first, last = next(iter(PROFILES)), list(PROFILES)[-1]
+    assert first != last
+    rule_first = next(r for r in PROFILES[first]["rules"] if "[" not in r)
+    rule_last = next(r for r in PROFILES[last]["rules"] if "[" not in r)
+    summary = SummarizedResults()
+    summary.tag_stats = {
+        rule_first: TagStats(tag=rule_first, count=1),
+        rule_last: TagStats(tag=rule_last, count=1),
+    }
+    with patch("ansible_compat.runtime.Runtime.prepare_environment"):
+        app = get_app(offline=True)
+    with patch("ansiblelint.app.console_stderr") as mock_console:
+        app.report_summary(summary, 0, 1, 1, is_success=False)
+    table = mock_console.print.call_args_list[0].args[0]
+    lines = {
+        rule: line
+        for rule in (rule_first, rule_last)
+        for line in table.splitlines()
+        if f"{rule}[/link]" in line
+    }
+    assert f"profile:{first} " in lines[rule_first]
+    assert f"profile:{last} " in lines[rule_last]
