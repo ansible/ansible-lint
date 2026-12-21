@@ -1125,6 +1125,52 @@ def test_document_start(
     )
 
 
+@pytest.mark.parametrize(
+    ("empty_values", "expected"),
+    (
+        pytest.param(
+            "disable",
+            "---\nfoo:\nbar:\nitems:\n  -\n  - baz\n",
+            id="disabled",
+        ),
+        pytest.param(
+            "enable",
+            "---\nfoo: null\nbar: null\nitems:\n  - null\n  - baz\n",
+            id="enabled",
+        ),
+        pytest.param(
+            "{forbid-in-block-mappings: false, forbid-in-flow-mappings: false, forbid-in-block-sequences: false}",
+            "---\nfoo:\nbar:\nitems:\n  -\n  - baz\n",
+            id="enabled-without-options",
+        ),
+    ),
+)
+def test_empty_values(
+    empty_values: str,
+    expected: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure null values respect the empty-values rule from .yamllint."""
+    (tmp_path / ".yamllint").write_text(
+        f"rules:\n  empty-values: {empty_values}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        ansiblelint.yaml_utils.FormattedYAML,
+        "default_config",
+        {
+            **ansiblelint.yaml_utils.FormattedYAML.default_config,
+            "explicit_start": True,
+        },
+    )
+
+    yaml = ansiblelint.yaml_utils.FormattedYAML(version=(1, 1))
+    data = yaml.load("---\nfoo: null\nbar:\nitems:\n  - ~\n  - baz\n")
+    assert yaml.dumps(data) == expected
+
+
 def test_yamllint_file_config_loaded() -> None:
     """Ensure the yamllint configuration from a file is loaded correctly."""
     config_fixture = Path(fixtures_dir / "yamllint.yml")

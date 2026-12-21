@@ -56,6 +56,7 @@ class Transformer:
             for tag in ("yaml[comments]", "yaml")
         )
         self.warn_list = set(options.warn_list)
+        self.yamllint_file = options.yamllint_file
 
         self.matches: list[MatchError] = result.matches
         self.files: set[Lintable] = result.files
@@ -123,6 +124,7 @@ class Transformer:
                     # Ansible only uses YAML 1.1, but others files should use newer 1.2 (ruamel.yaml defaults to 1.2)
                     version=(1, 1) if file.is_owned_by_ansible() else None,
                     fix_comment_spaces=self.fix_comment_spaces,
+                    yamllint_file=self.yamllint_file,
                 )
 
                 ruamel_data = yaml.load(data)
