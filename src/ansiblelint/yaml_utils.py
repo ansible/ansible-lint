@@ -1083,7 +1083,10 @@ class FormattedYAML(YAML):
         yamllint_file: Path | None = None,
     ) -> dict[str, bool | int | str]:
         """Extract FormattedYAML-relevant settings from yamllint config if possible."""
-        config = FormattedYAML.default_config.copy()
+        config = cast(
+            "dict[str, bool | int | str]",
+            FormattedYAML.default_config.copy(),
+        )
 
         for rule, rule_config in load_yamllint_config(yamllint_file).rules.items():
             if not rule_config:
@@ -1098,24 +1101,23 @@ class FormattedYAML(YAML):
             elif rule == "line-length":
                 config["width"] = rule_config["max"]
             elif rule == "braces":
-                min_spaces_inside = rule_config["min-spaces-inside"]
-                if min_spaces_inside:
-                    config["min_spaces_inside"] = int(min_spaces_inside)
-                max_spaces_inside = rule_config["max-spaces-inside"]
-                if max_spaces_inside:
-                    config["max_spaces_inside"] = int(max_spaces_inside)
+                config["min_spaces_inside"] = int(
+                    rule_config["min-spaces-inside"] or config["min_spaces_inside"],
+                )
+                config["max_spaces_inside"] = int(
+                    rule_config["max-spaces-inside"] or config["max_spaces_inside"],
+                )
             elif rule == "indentation":
                 indent_sequences = rule_config["indent-sequences"]
                 # one of: bool, "whatever", "consistent"
                 # so, we use True for "whatever" and "consistent"
                 config["indent_sequences"] = bool(indent_sequences)
             elif rule == "quoted-strings":  # pragma: no cover
-                quote_type = rule_config["quote-type"]
                 # one of: single, double, any
-                if quote_type == "single":
-                    config["preferred_quote"] = "'"
-                elif quote_type == "double":
-                    config["preferred_quote"] = '"'
+                config["preferred_quote"] = {"single": "'", "double": '"'}.get(
+                    rule_config["quote-type"],
+                    config["preferred_quote"],
+                )
             elif rule == "empty-values":
                 config["explicit_null"] = any(
                     value
@@ -1123,7 +1125,7 @@ class FormattedYAML(YAML):
                     if option.startswith("forbid-")
                 )
 
-        return cast("dict[str, bool | int | str]", config)
+        return config
 
     @property
     def version(self) -> tuple[int, int] | None:
