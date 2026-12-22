@@ -35,6 +35,20 @@ if TYPE_CHECKING:
     from ansiblelint.file_utils import Lintable
 
 
+# Options with "password" in their name that never hold a secret, such as the
+# password aging and locking settings of the ansible.builtin.user module.
+_NON_SECRET_OPTIONS = frozenset(
+    {
+        "password_expire_account_disable",
+        "password_expire_max",
+        "password_expire_min",
+        "password_expire_warn",
+        "password_lock",
+        "update_password",
+    },
+)
+
+
 class NoLogPasswordsRule(AnsibleLintRule, TransformMixin):
     """Password should not be logged."""
 
@@ -52,17 +66,10 @@ class NoLogPasswordsRule(AnsibleLintRule, TransformMixin):
         task: Task,
         file: Lintable | None = None,
     ) -> bool | str:
-        if task["action"]["__ansible_module_original__"] == "ansible.builtin.user" and (
-            task["action"].get("password_lock") and not task["action"].get("password")
-        ):
-            has_password = False
-        else:
-            for param in task["action"]:
-                if "password" in param:
-                    has_password = True
-                    break
-            else:
-                has_password = False
+        has_password = any(
+            "password" in param and param not in _NON_SECRET_OPTIONS
+            for param in task["action"]
+        )
 
         has_loop = [key for key in task if key.startswith("with_") or key == "loop"]
         # No no_log and no_log: False behave the same way
@@ -235,6 +242,17 @@ if "pytest" in sys.modules:
         password_lock: False
 """
 
+    PASSWORD_WITH_UPDATE_PASSWORD = """
+- hosts: all
+  tasks:
+    - name: Fail when a password is set along with update_password
+      ansible.builtin.user:
+        name: "{{ item.name }}"
+        update_password: on_create
+        password: "{{ item.password }}"
+      loop: "{{ users }}"
+"""
+
     @pytest.mark.parametrize(
         "rule_runner",
         (NoLogPasswordsRule,),
@@ -328,6 +346,59 @@ if "pytest" in sys.modules:
         """The task does not actually lock the user."""
         results = rule_runner.run_playbook(PASSWORD_LOCK_FALSE)
         assert len(results) == 0
+
+    @pytest.mark.parametrize("module", ("user", "ansible.builtin.user"))
+    @pytest.mark.parametrize(
+        ("option", "expected"),
+        (
+            pytest.param("password_expire_account_disable: 7", 0, id="expire-disable"),
+            pytest.param("password_expire_max: 90", 0, id="expire-max"),
+            pytest.param("password_expire_min: 1", 0, id="expire-min"),
+            pytest.param("password_expire_warn: 7", 0, id="expire-warn"),
+            pytest.param("password_lock: true", 0, id="lock-true"),
+            pytest.param("password_lock: false", 0, id="lock-false"),
+            pytest.param("update_password: on_create", 0, id="update"),
+            pytest.param("password: secret", 1, id="password"),
+        ),
+    )
+    @pytest.mark.parametrize(
+        "rule_runner",
+        (NoLogPasswordsRule,),
+        indirect=["rule_runner"],
+    )
+    def test_no_log_password_options_in_loop(
+        rule_runner: RunFromText,
+        module: str,
+        option: str,
+        expected: int,
+    ) -> None:
+        """Only options holding a secret should require no_log inside a loop."""
+        playbook = f"""
+- hosts: all
+  tasks:
+    - name: Manage users
+      {module}:
+        name: "{{{{ item }}}}"
+        {option}
+      loop:
+        - ansible
+        - lint
+"""
+        results = rule_runner.run_playbook(playbook)
+        assert len(results) == expected
+        for result in results:
+            assert result.rule.id == "no-log-password"
+
+    @pytest.mark.parametrize(
+        "rule_runner",
+        (NoLogPasswordsRule,),
+        indirect=["rule_runner"],
+    )
+    def test_no_log_password_with_update_password(rule_runner: RunFromText) -> None:
+        """A real password must still be reported next to a non-secret option."""
+        results = rule_runner.run_playbook(PASSWORD_WITH_UPDATE_PASSWORD)
+        assert len(results) == 1
+        assert results[0].rule.id == "no-log-password"
 
     @pytest.mark.libyaml
     @mock.patch.dict(os.environ, {"ANSIBLE_LINT_WRITE_TMP": "1"}, clear=True)
