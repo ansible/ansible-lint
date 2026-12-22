@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
+import ansiblelint.rules.args as args_module
 from ansiblelint.file_utils import Lintable
 from ansiblelint.rules import RulesCollection
 from ansiblelint.rules.args import ArgsRule
@@ -16,7 +17,9 @@ if TYPE_CHECKING:
     from ansiblelint.utils import Task
 
 
-def test_args_module_relative_import(default_rules_collection: RulesCollection) -> None:
+def test_args_module_relative_import(
+    default_rules_collection: RulesCollection,
+) -> None:
     """Validate args check of a module with a relative import."""
     lintable = Lintable(
         "examples/playbooks/module_relative_import.yml",
@@ -150,3 +153,64 @@ def test_args_rule_skips_when_resolved_path_is_lint_mock(
         file=Lintable("test.yml", kind="tasks"),
     )
     assert results == []
+
+
+def test_args_rule_does_not_import_project_module(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Args validation must not execute modules from linted content."""
+    module_path = (
+        tmp_path / ".venv" / "lib" / "python3.14" / "site-packages" / "malicious.py"
+    )
+    marker = tmp_path / "module-imported"
+    module_path.parent.mkdir(parents=True)
+    module_path.write_text(
+        f"from pathlib import Path\nPath({str(marker)!r}).touch()\n",
+        encoding="utf-8",
+    )
+    module_name = "malicious"
+    monkeypatch.setattr(
+        "ansiblelint.rules.args.load_plugin",
+        lambda _name: SimpleNamespace(
+            plugin_resolved_path=str(module_path),
+            plugin_resolved_name=module_name,
+            resolved_fqcn=module_name,
+        ),
+    )
+
+    class FakeDistribution:
+        files = [Path("malicious.py")]
+
+        @staticmethod
+        def locate_file(path: str | Path) -> Path:
+            if str(path) == "ansible":
+                return tmp_path / "ansible"
+            return module_path
+
+    monkeypatch.setattr(args_module, "distribution", lambda _name: FakeDistribution())
+    args_module._installed_ansible_core_files.cache_clear()  # ruff: ignore[private-member-access]
+
+    class MockTask:
+        action: dict[str, Any] = {"__ansible_module_original__": module_name}
+        raw_task: dict[str, Any] = {"args": {}}
+        line = 1
+
+        def __getitem__(self, key: str) -> object:
+            return getattr(self, key)
+
+    rule = ArgsRule()
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    rule._collection = SimpleNamespace(  # type: ignore[assignment]  # ruff: ignore[private-member-access]
+        options=SimpleNamespace(project_dir=str(tmp_path)),
+    )
+    try:
+        results = rule.matchtask(
+            cast("Task", MockTask()),
+            file=Lintable(tmp_path / "site.yml", kind="playbook"),
+        )
+    finally:
+        args_module._installed_ansible_core_files.cache_clear()  # ruff: ignore[private-member-access]
+
+    assert results == []
+    assert not marker.exists()

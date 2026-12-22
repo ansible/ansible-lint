@@ -405,6 +405,7 @@ def test_cli_auto_detect(capfd: CaptureFixture[str]) -> None:
         "--format=pep8",
         "--nocolor",
         "--offline",
+        "--allow-unsafe-syntax-check",
         "--exclude=examples",
         "--exclude=test",
         "--exclude=src",
@@ -598,6 +599,7 @@ def test_find_children_in_playbook(default_rules_collection: RulesCollection) ->
 def test_include_children_load_playbook_failed_syntax_check() -> None:
     """Verify include_children() logs playbook failed to load due to syntax-check."""
     result = run_ansible_lint(
+        "--allow-unsafe-syntax-check",
         Path("playbooks/import-failed-syntax-check.yml"),
         cwd=Path(__file__).resolve().parent.parent / "examples",
     )
@@ -1072,6 +1074,7 @@ def test_import_playbook_children_extra_vars_success(
     outer.write_text("---\n- import_playbook: inner.yml\n")
 
     options = Options()
+    options.allow_unsafe_syntax_check = True
     options.extra_vars = {"my_host": "localhost"}
     app = App(options=options)
     rules = RulesCollection(app=app)
@@ -1145,6 +1148,7 @@ def test_import_playbook_children_extra_vars_recheck_fails(
     outer.write_text("---\n- import_playbook: inner.yml\n")
 
     options = Options()
+    options.allow_unsafe_syntax_check = True
     options.extra_vars = {"my_host": "localhost"}
     app = App(options=options)
     rules = RulesCollection(app=app)
@@ -1184,6 +1188,7 @@ def test_import_playbook_children_no_extra_vars(
     outer.write_text("---\n- import_playbook: inner.yml\n")
 
     options = Options()
+    options.allow_unsafe_syntax_check = True
     options.extra_vars = {}  # No extra_vars
     app = App(options=options)
     rules = RulesCollection(app=app)

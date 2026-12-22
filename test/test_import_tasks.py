@@ -25,7 +25,11 @@ def test_import_tasks(
     match_count: int,
 ) -> None:
     """Assures import_playbook includes are recognized."""
-    runner = Runner(playbook_path, rules=default_rules_collection)
+    runner = Runner(
+        playbook_path,
+        rules=default_rules_collection,
+        _skip_ansible_syntax_check=False,
+    )
     results = runner.run()
 
     assert len(runner.lintables) == lintable_count

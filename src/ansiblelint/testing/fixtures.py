@@ -32,6 +32,8 @@ def fixture_default_rules_collection(app: App) -> RulesCollection:
     assert DEFAULT_RULESDIR.is_dir()
     config_options = Options()
     config_options.enable_list = ["no-same-owner"]
+    # Keep an in-project test virtualenv outside the untrusted fixture root.
+    config_options.project_dir = "examples"
     # That is instantiated very often and do want to avoid ansible-galaxy
     # install errors due to concurrency.
     config_options.offline = True

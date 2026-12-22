@@ -85,7 +85,7 @@ class Runner:
         verbosity: int = 0,
         checked_files: set[Lintable] | None = None,
         project_dir: str | None = None,
-        _skip_ansible_syntax_check: bool = False,
+        _skip_ansible_syntax_check: bool = True,
     ) -> None:
         """Initialize a Runner instance."""
         self.rules = rules
@@ -802,7 +802,10 @@ def get_matches(rules: RulesCollection, options: Options) -> LintResult:
         verbosity=options.verbosity,
         checked_files=checked_files,
         project_dir=options.project_dir,
-        _skip_ansible_syntax_check=options._skip_ansible_syntax_check,  # ruff:ignore[private-member-access]
+        _skip_ansible_syntax_check=(
+            options._skip_ansible_syntax_check  # ruff:ignore[private-member-access]
+            or not options.allow_unsafe_syntax_check
+        ),
     )
     matches.extend(runner.run())
 

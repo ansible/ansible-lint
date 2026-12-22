@@ -166,6 +166,7 @@ class Options:  # pylint: disable=too-many-instance-attributes
     warn_list: list[str] = field(default_factory=list)
     kinds = DEFAULT_KINDS
     mock_filters: list[str] = field(default_factory=list)
+    allow_unsafe_syntax_check: bool = False
     mock_modules: list[str] = field(default_factory=list)
     mock_roles: list[str] = field(default_factory=list)
     loop_var_prefix: str | None = None

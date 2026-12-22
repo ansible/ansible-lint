@@ -12,11 +12,16 @@ import re
 import shutil
 import sys
 import tempfile
+from functools import cache
+from importlib.metadata import PackageNotFoundError, distribution
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 # pylint: disable=preferred-module
 from unittest import mock
 from unittest.mock import patch
+
+import ansible
 
 # pylint: disable=reimported
 import ansible.module_utils.basic as mock_ansible_module
@@ -65,6 +70,26 @@ workarounds_drop_map = {
     "ansible.posix.synchronize": ["use_ssh_args"],
 }
 _SAFE_ASYNC_DIR = tempfile.mkdtemp(prefix="ansible-lint-async-")
+
+
+@cache
+def _installed_ansible_core_files() -> frozenset[Path]:
+    """Return Ansible files authorized by its matching distribution metadata."""
+    try:
+        ansible_core = distribution("ansible-core")
+    except PackageNotFoundError:  # pragma: no cover
+        return frozenset()
+    ansible_root = Path(ansible.__file__).resolve().parent
+    recorded_root = Path(str(ansible_core.locate_file("ansible"))).resolve()
+    if recorded_root != ansible_root:
+        return frozenset()
+    return frozenset(
+        path
+        for file in ansible_core.files or ()
+        if (path := Path(str(ansible_core.locate_file(file))).resolve()).is_relative_to(
+            ansible_root
+        )
+    )
 
 
 def _cleanup_async_dir() -> None:
@@ -140,6 +165,14 @@ class ArgsRule(AnsibleLintRule):
         # mock_modules stubs use an empty argument_spec and would otherwise
         # report every real parameter as unsupported (args[module] / basic.py).
         if is_lint_mock_module(loaded_module.plugin_resolved_path):
+            return []
+
+        if self._is_project_module(loaded_module.plugin_resolved_path, file):
+            _logger.debug(
+                "Skipping args validation for project module %s at %s",
+                module_name,
+                loaded_module.plugin_resolved_path,
+            )
             return []
 
         module_args = {
@@ -252,6 +285,25 @@ class ArgsRule(AnsibleLintRule):
             except ValidationPassedError:
                 return []
             return sanitized_results
+
+    def _is_project_module(self, module_path: Any, file: Lintable | None) -> bool:
+        """Return whether a module belongs to content being linted."""
+        if not isinstance(module_path, str):
+            return False
+        resolved_path = Path(module_path).resolve()
+        if resolved_path in _installed_ansible_core_files():
+            return False
+        roots: list[Path] = []
+        if self._collection is not None:
+            roots.append(Path(self._collection.options.project_dir).resolve())
+        else:
+            roots.append(Path.cwd().resolve())
+        if file is not None:
+            file_parent = file.path.resolve().parent
+            roots.append(file_parent)
+            if file_parent.name in {"defaults", "handlers", "meta", "tasks", "vars"}:
+                roots.append(file_parent.parent)
+        return any(resolved_path.is_relative_to(root) for root in roots)
 
     # pylint: disable=unused-argument
     def _sanitize_results(

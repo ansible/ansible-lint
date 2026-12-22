@@ -38,7 +38,11 @@ def test_example_syntax_error(
     expected_results: list[tuple[str, int | None, int | None]],
 ) -> None:
     """Validates that loading valid YAML string produce error."""
-    result = Runner(filename, rules=default_rules_collection).run()
+    result = Runner(
+        filename,
+        rules=default_rules_collection,
+        _skip_ansible_syntax_check=False,
+    ).run()
     assert len(result) == len(expected_results)
     for i, expected in enumerate(expected_results):
         if expected[0] is not None:

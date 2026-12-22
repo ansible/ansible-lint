@@ -16,7 +16,11 @@ from ansiblelint.testing import run_ansible_lint
 )
 def test_strict(strict: bool, returncode: int, message: str) -> None:
     """Test running from inside meta folder."""
-    args = ["examples/playbooks/strict-mode.yml"]
+    args = [
+        "--project-dir",
+        "examples",
+        "examples/playbooks/strict-mode.yml",
+    ]
     env = os.environ.copy()
     env["NO_COLOR"] = "1"
     if strict:

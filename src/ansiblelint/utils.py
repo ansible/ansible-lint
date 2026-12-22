@@ -62,7 +62,7 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.parsing.mod_args import ModuleArgsParser
 from ansible.parsing.plugin_docs import read_docstring
 from ansible.parsing.splitter import split_args
-from ansible.parsing.vault import PromptVaultSecret
+from ansible.parsing.vault import FileVaultSecret, PromptVaultSecret
 from ansible.parsing.yaml.loader import AnsibleLoader
 from ansible.plugins.loader import (
     PluginLoadContext,
@@ -129,44 +129,40 @@ _vault_secrets: list[tuple[str, Any]] | None = None
 
 
 def _configured_vault_secrets() -> list[tuple[str, Any]] | None:
-    """Load vault secrets from Ansible configuration, or None when unavailable."""
-    try:
-        # Deferred import: importing ansible.cli initializes the locale and
-        # raises SystemExit on systems without a UTF-8 locale.
-        from ansible.cli import CLI
-    except SystemExit:  # NOSONAR
-        # Deliberately not re-raised: when ansible.cli refuses to load, vault
-        # support degrades to the fallback password instead of terminating
-        # the calling process.
-        _logger.debug("Unable to import ansible.cli", exc_info=True)
-        return None
-
+    """Load configured vault password files without executing scripts."""
     loader = DataLoader()  # type: ignore[no-untyped-call,unused-ignore]
-
-    vault_ids = list(
+    vault_ids: list[str] = list(
         getattr(ansible_constants, "DEFAULT_VAULT_IDENTITY_LIST", None) or []
     )
+    password_file = getattr(ansible_constants, "DEFAULT_VAULT_PASSWORD_FILE", None)
+    if password_file:
+        default_id = getattr(ansible_constants, "DEFAULT_VAULT_IDENTITY", "default")
+        vault_ids.append(f"{default_id}@{password_file}")
 
-    kwargs: dict[str, Any] = {
-        "ask_vault_pass": False,
-        "auto_prompt": False,
-    }
-    # initialize_context was added in ansible-core 2.19
-    if "initialize_context" in inspect.getfullargspec(CLI.setup_vault_secrets).args:
-        kwargs["initialize_context"] = False
-
-    try:
-        secrets: list[tuple[str, Any]] = CLI.setup_vault_secrets(  # type: ignore[no-untyped-call]
-            loader,
-            vault_ids=vault_ids,
-            **kwargs,
-        )
-    except (AnsibleError, RuntimeError, Warning):
-        _logger.debug(
-            "Failed to load vault secrets from configuration",
-            exc_info=True,
-        )
-        return None
+    secrets: list[tuple[str, Any]] = []
+    default_id = getattr(ansible_constants, "DEFAULT_VAULT_IDENTITY", "default")
+    for vault_id in vault_ids:
+        name, separator, source = vault_id.partition("@")
+        if not separator:
+            source = name
+            name = default_id
+        if source in {"prompt", "prompt_ask_vault_pass"}:
+            continue
+        if os.access(source, os.X_OK):
+            _logger.debug("Ignoring executable vault password file: %s", source)
+            continue
+        try:
+            secret = FileVaultSecret(  # type: ignore[no-untyped-call]
+                filename=source,
+                loader=loader,
+            )
+            secret.load()  # type: ignore[no-untyped-call]
+        except (AnsibleError, OSError, RuntimeError):
+            _logger.debug("Failed to load vault password file", exc_info=True)
+            continue
+        secrets.append((name or default_id, secret))
+        if hasattr(loader, "set_vault_secrets"):
+            loader.set_vault_secrets(secrets)
     return secrets or None
 
 
@@ -371,7 +367,41 @@ def mock_filter(left: Any, *args: Any, **kwargs: Any) -> Any:  # ruff:ignore[unu
     return left
 
 
-def has_lookup_function_calls(varname: str) -> bool:
+def mock_test(*args: Any, **kwargs: Any) -> bool:  # ruff:ignore[unused-function-argument]
+    """Mock a Jinja test without loading an Ansible test plugin."""
+    return True
+
+
+def _mock_template_plugins(templar: Templar, value: Any) -> None:
+    """Preload safe filter and test callables used by untrusted templates."""
+    environment = Environment(autoescape=True)
+    filters: set[str] = set()
+    tests: set[str] = set()
+
+    def collect(item: Any) -> None:
+        if isinstance(item, str):
+            try:
+                syntax_tree = environment.parse(item)
+            except TemplateError:
+                return
+            filters.update(node.name for node in syntax_tree.find_all(nodes.Filter))
+            tests.update(node.name for node in syntax_tree.find_all(nodes.Test))
+        elif isinstance(item, Mapping):
+            for key, child in item.items():
+                collect(key)
+                collect(child)
+        elif isinstance(item, Sequence) and not isinstance(item, (bytes, bytearray)):
+            for child in item:
+                collect(child)
+
+    collect(value)
+    for name in filters:
+        templar.environment.filters[name] = environment.filters.get(name, mock_filter)
+    for name in tests:
+        templar.environment.tests[name] = environment.tests.get(name, mock_test)
+
+
+def has_lookup_function_calls(varname: Any) -> bool:
     """Check if a template string contains lookup, query, or q function calls using AST parsing.
 
     This function parses Jinja2 templates and looks for function calls to
@@ -380,6 +410,18 @@ def has_lookup_function_calls(varname: str) -> bool:
     :param varname: The template string to analyze
     :return: True if lookup functions are found, False otherwise
     """
+    if isinstance(varname, Mapping):
+        return any(
+            has_lookup_function_calls(item) for pair in varname.items() for item in pair
+        )
+    if isinstance(varname, Sequence) and not isinstance(
+        varname,
+        (str, bytes, bytearray),
+    ):
+        return any(has_lookup_function_calls(item) for item in varname)
+    if not isinstance(varname, str):
+        return False
+
     lookup_names = {"lookup", "query", "q"}
 
     try:
@@ -429,11 +471,12 @@ def ansible_template(
     re_filter_in_err = re.compile(r"Could not load \"(\w+)\"")
     re_valid_filter = re.compile(r"^\w+(\.\w+\.\w+)?$")
     templar = ansible_templar(basedir=basedir, templatevars=templatevars)
+    _mock_template_plugins(templar, (varname, templatevars))
     ansible_core_2_19 = Version("2.19")
     deps = get_deps_versions()
 
     # Skip lookups for ansible-core >= 2.19; use disable_lookups for older versions
-    if has_lookup_function_calls(str(varname)):
+    if has_lookup_function_calls((varname, templatevars)):
         if deps["ansible-core"] and deps["ansible-core"] >= ansible_core_2_19:
             return varname
         kwargs["disable_lookups"] = True
@@ -756,7 +799,9 @@ class HandleChildren:
         if not possible_path.exists():
             return ("not_found", f"Failed to find {name} playbook.")
         if (
-            possible_path.resolve() not in self.app.syntax_check_passed
+            self.app.options.allow_unsafe_syntax_check
+            and not self.app.options._skip_ansible_syntax_check  # ruff: ignore[private-member-access]
+            and possible_path.resolve() not in self.app.syntax_check_passed
             and not self.app.runtime.has_playbook(str(possible_path))
         ):
             if not is_collection and self._recheck_playbook_with_extra_vars(
