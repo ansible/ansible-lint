@@ -758,11 +758,8 @@ class HandleChildren:
         if (
             possible_path.resolve() not in self.app.syntax_check_passed
             and not self.app.runtime.has_playbook(str(possible_path))
+            and not self._recheck_playbook_with_extra_vars(possible_path)
         ):
-            if not is_collection and self._recheck_playbook_with_extra_vars(
-                possible_path
-            ):
-                return [Lintable(possible_path, kind=parent_type)]
             return (
                 _SYNTAX_CHECK_FAILED,
                 f"Failed to load {name} playbook due to failing syntax check.",
