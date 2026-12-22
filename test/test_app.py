@@ -400,3 +400,34 @@ def test_report_summary_shows_per_rule_profile() -> None:
     }
     assert f"profile:{first} " in lines[rule_first]
     assert f"profile:{last} " in lines[rule_last]
+
+
+def test_report_summary_keeps_subrule_in_tag() -> None:
+    """Ensure subrule tags stay distinguishable and render literally."""
+    import io
+    from unittest.mock import patch
+
+    from rich.console import Console
+
+    from ansiblelint.app import get_app
+    from ansiblelint.stats import SummarizedResults, TagStats
+
+    # name[missing] has no profile entry of its own and inherits 'basic' from
+    # 'name', while name[casing] is explicitly listed under 'moderate'.
+    tags = {"name[missing]": "basic", "name[casing]": "moderate"}
+    summary = SummarizedResults()
+    summary.tag_stats = {tag: TagStats(tag=tag, count=1) for tag in tags}
+    with patch("ansible_compat.runtime.Runtime.prepare_environment"):
+        app = get_app(offline=True)
+    with patch("ansiblelint.app.console_stderr") as mock_console:
+        app.report_summary(summary, 0, 1, 1, is_success=False)
+    table = mock_console.print.call_args_list[0].args[0]
+
+    # Render with a real console to prove "[missing]" is not parsed as markup.
+    buffer = io.StringIO()
+    Console(file=buffer, width=200, force_terminal=False).print(table)
+    rendered = buffer.getvalue().splitlines()
+    for tag, profile in tags.items():
+        matching = [line for line in rendered if tag in line]
+        assert len(matching) == 1, f"{tag} not displayed literally: {rendered}"
+        assert f"profile:{profile} " in matching[0]
