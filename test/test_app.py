@@ -368,3 +368,16 @@ def test_get_app_moves_existing_cache_dir_to_front(
     cache_target = str(app.runtime.cache_dir / "collections")
     assert app.runtime.config.collections_paths[0] == cache_target
     assert app.runtime.config.collections_paths.count(cache_target) == 1
+
+
+@pytest.mark.parametrize("verbose", (True, False))
+def test_fix_report(tmp_path: Path, verbose: bool) -> None:
+    """Only verbose runs list the original location and rule of each fix."""
+    (tmp_path / "vars.yml").write_text("foo: 1\nbar:   baz\n", encoding="utf-8")
+    args = ["--fix", "vars.yml"]
+    if verbose:
+        args.insert(0, "-v")
+    result = run_ansible_lint(*args, cwd=tmp_path)
+    assert result.returncode == RC.FIXED_VIOLATIONS
+    assert ("Fixed yaml[colons] at vars.yml:2" in result.stderr) is verbose
+    assert "Fixed yaml[colons]" not in result.stdout

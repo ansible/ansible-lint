@@ -256,6 +256,17 @@ def _handle_warn_list_rerun(
     return True
 
 
+def _report_fixed_match(result: LintResult, idx: int) -> None:
+    """Remove a resolved match and report its original location in verbose mode."""
+    match = result.matches.pop(idx)
+    _logger.info(
+        "Fixed %s at %s:%s",
+        match.tag or match.rule.id,
+        match.filename,
+        match.lineno,
+    )
+
+
 def _apply_rerun_outcome(
     idx: int,
     match: MatchError,
@@ -267,14 +278,14 @@ def _apply_rerun_outcome(
     uid = (match.rule.id, match.filename)
     if not new_results.matches:
         _logger.debug("Newly resolved: %s", match)
-        result.matches.pop(idx)
+        _report_fixed_match(result, idx)
         resolved.append(uid)
         return
     if match in new_results.matches:
         _logger.debug("Still found: %s", match)
         return
     _logger.debug("Fixed, removed: %s", match)
-    result.matches.pop(idx)
+    _report_fixed_match(result, idx)
 
 
 def _process_fix_rerun_matches(
@@ -302,7 +313,7 @@ def _process_fix_rerun_matches(
             )
             if match.fixed:
                 _logger.debug("Fixed, removed: %s", match)
-                result.matches.pop(idx)
+                _report_fixed_match(result, idx)
                 continue
             if match.rule.id not in rerun:
                 _logger.debug("Not rerun eligible: %s", match)
@@ -313,7 +324,7 @@ def _process_fix_rerun_matches(
                 match, runtime_options.warn_list
             ):
                 _logger.debug("Previously resolved: %s", match)
-                result.matches.pop(idx)
+                _report_fixed_match(result, idx)
                 continue
 
             _logger.debug("Rerunning: %s", match)
