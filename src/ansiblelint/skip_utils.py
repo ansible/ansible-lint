@@ -298,41 +298,76 @@ def _continue_skip_next_lines(
             )
 
 
+def _block_scalar_comment_lines(obj: Any, key: Any, slot: int) -> tuple[int, ...]:
+    """Return 1-based line numbers for a block-scalar header comment."""
+    lc_entry = obj.lc.data.get(key) if obj.lc.data else None
+    if lc_entry is None:
+        return ()
+    key_line = int(lc_entry[0]) + 1
+    if isinstance(obj, list) or slot < 2:
+        return (key_line,)
+    value_line = int(lc_entry[2]) + 1
+    return (key_line,) if value_line == key_line else (key_line, value_line)
+
+
+def _record_line_skips(
+    lintable: Lintable,
+    lines: tuple[int, ...],
+    comment_str: str,
+) -> None:
+    """Record noqa skips from a comment on each resolved 1-based line number."""
+    if not _noqa_comment_re.match(comment_str):
+        return
+    stripped = comment_str.strip()
+    for line in lines:
+        lintable.line_skips[line].update(
+            get_rule_skips_from_line(
+                stripped,
+                lintable=lintable,
+                lineno=line,
+            ),
+        )
+
+
 def _get_rule_skips_from_yaml(
     yaml_input: Sequence[Any],
     lintable: Lintable,
 ) -> Sequence[Any]:
     """Traverse yaml for comments with rule skips and return list of rules."""
-    yaml_comment_obj_strings = []
+    comment_strings: list[str] = []
 
     if isinstance(yaml_input, str):
         return []
 
     def traverse_yaml(obj: Any) -> None:
-        traversable = list(obj.ca.items.values())
+        traversable: list[tuple[bool, Any, Any]] = [
+            (True, k, v) for k, v in obj.ca.items.items()
+        ]
         if obj.ca.comment:
-            traversable.append(obj.ca.comment)
-        for entry in traversable:
+            traversable.append((False, None, obj.ca.comment))
+        for is_item, key, entry in traversable:
             # flatten all lists we might have in entries. Some arcane ruamel CommentedMap magic
-            entry = [
-                item
-                for sublist in entry
+            flat_entry = [
+                (slot, item)
+                for slot, sublist in enumerate(entry)
                 if sublist is not None
                 for item in (sublist if isinstance(sublist, list) else [sublist])
             ]
-            for v in entry:
+            for slot, v in flat_entry:
+                lines: tuple[int, ...]
                 if isinstance(v, CommentToken):
                     comment_str = v.value
-                    if _noqa_comment_re.match(comment_str):
-                        line = v.start_mark.line + 1  # ruamel line numbers start at 0
-                        lintable.line_skips[line].update(
-                            get_rule_skips_from_line(
-                                comment_str.strip(),
-                                lintable=lintable,
-                                lineno=line,
-                            ),
-                        )
-        yaml_comment_obj_strings.append(str(obj.ca.items))
+                    lines = (v.start_mark.line + 1,)  # ruamel line numbers start at 0
+                elif isinstance(v, str) and is_item:
+                    comment_str = v
+                    lines = _block_scalar_comment_lines(obj, key, slot)
+                    if not lines:
+                        continue
+                else:  # pragma: no cover
+                    continue
+                if is_item:
+                    comment_strings.append(comment_str)
+                _record_line_skips(lintable, lines, comment_str)
         if isinstance(obj, dict):
             for val in obj.values():
                 if isinstance(val, dict | list):
@@ -346,9 +381,10 @@ def _get_rule_skips_from_yaml(
         traverse_yaml(yaml_input)
 
     rule_id_list = []
-    for comment_obj_str in yaml_comment_obj_strings:
-        for line in comment_obj_str.split(r"\n"):
-            rule_id_list.extend(get_rule_skips_from_line(line, lintable=lintable))
+    for comment_str in comment_strings:
+        for line in comment_str.splitlines():
+            if _noqa_comment_re.match(line):
+                rule_id_list.extend(get_rule_skips_from_line(line, lintable=lintable))
     _continue_skip_next_lines(lintable)
 
     return [normalize_tag(tag) for tag in rule_id_list]
