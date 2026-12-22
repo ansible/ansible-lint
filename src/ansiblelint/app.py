@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ansible_compat.runtime import Runtime
-from rich.markup import escape
 
 from ansiblelint import formatters
 from ansiblelint._mockings import _perform_mockings
@@ -337,7 +336,7 @@ class App:
         if summary.tag_stats:
             table = "# Rule Violation Summary\n\n"
             for tag, stats in summary.tag_stats.items():
-                table += f"{stats.count:3} [link={RULE_DOC_URL}]{escape(tag)}[/link] [dim]profile:{stats.profile} tags:{','.join(stats.associated_tags)}[/]\n"
+                table += f"{stats.count:3} [link={RULE_DOC_URL}]{tag}[/link] [dim]profile:{stats.profile} tags:{','.join(stats.associated_tags)}[/]\n"
             rating = 5 - (len(PROFILES.keys()) - passed_profile_count)
             if 0 < rating < 6:
                 stars = f" Rating: {rating}/5 star"

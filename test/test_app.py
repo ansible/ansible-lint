@@ -404,12 +404,10 @@ def test_report_summary_shows_per_rule_profile() -> None:
 
 def test_report_summary_keeps_subrule_in_tag() -> None:
     """Ensure subrule tags stay distinguishable and render literally."""
-    import io
     from unittest.mock import patch
 
-    from rich.console import Console
-
     from ansiblelint.app import get_app
+    from ansiblelint.output import Console
     from ansiblelint.stats import SummarizedResults, TagStats
 
     # name[missing] has no profile entry of its own and inherits 'basic' from
@@ -423,11 +421,13 @@ def test_report_summary_keeps_subrule_in_tag() -> None:
         app.report_summary(summary, 0, 1, 1, is_success=False)
     table = mock_console.print.call_args_list[0].args[0]
 
-    # Render with a real console to prove "[missing]" is not parsed as markup.
-    buffer = io.StringIO()
-    Console(file=buffer, width=200, force_terminal=False).print(table)
-    rendered = buffer.getvalue().splitlines()
+    # Render with the project console to prove "[missing]" is shown literally
+    # (no markup parsing, no stray backslash escapes).
+    console = Console()
+    console.colored = False
+    rendered = console.render(table).splitlines()
     for tag, profile in tags.items():
         matching = [line for line in rendered if tag in line]
         assert len(matching) == 1, f"{tag} not displayed literally: {rendered}"
         assert f"profile:{profile} " in matching[0]
+        assert "\\" not in matching[0]
