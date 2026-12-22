@@ -1065,7 +1065,7 @@ class FormattedYAML(YAML):
 
         # We need a custom constructor to preserve Octal formatting in YAML 1.1
         self.Constructor = CustomConstructor
-        if config["explicit_null"]:
+        if config.get("explicit_null", False):
             self.Representer = ExplicitNullRepresenter
         self.Representer.add_representer(OctalIntYAML11, OctalIntYAML11.represent_octal)
 
