@@ -483,6 +483,9 @@ class Runner:
                 env=env,
             )
 
+        if run.returncode == 0 and lintable.kind == "playbook":
+            app.syntax_check_passed.add(lintable.path.resolve())
+
         if run.returncode != 0:
             message = None
             filename = lintable

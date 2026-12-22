@@ -1,0 +1,9 @@
+---
+# Values marked with !unsafe are never templated by Ansible, so they may
+# contain text that is not valid Jinja, like Prometheus or Go templates.
+# https://github.com/ansible/ansible-lint/issues/4647
+summary: !unsafe "Disallowed jinja2 text: {{ $labels.instance }}"
+nested: !unsafe
+  description: "{{ $value }}"
+  targets:
+    - "{{ $labels.job }}"
