@@ -1,0 +1,4 @@
+---
+# Same text without !unsafe is still reported as invalid Jinja.
+summary: !unsafe "{{ $labels.instance }}"
+description: "{{ $labels.instance }}"

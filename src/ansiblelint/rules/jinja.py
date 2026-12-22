@@ -27,6 +27,7 @@ from ansiblelint.text import has_jinja
 from ansiblelint.types import AnsibleTemplateSyntaxError
 from ansiblelint.utils import (  # type: ignore[attr-defined]
     Templar,
+    is_unsafe_text,
     parse_yaml_from_file,
     template,
 )
@@ -244,12 +245,14 @@ class JinjaRule(AnsibleLintRule, TransformMixin):
         file: Lintable | None = None,
     ) -> list[MatchError]:
         result = []
+        content = file.content if file else ""
         try:  # ruff:ignore[too-many-statements-in-try-clause]
             for key, v, path in nested_items_path(
                 task,
                 ignored_keys=("block", "ansible.builtin.block", "ansible.legacy.block"),
             ):
-                if isinstance(v, str):
+                # Ansible never templates values marked with !unsafe.
+                if isinstance(v, str) and not is_unsafe_text(v, content):
                     try:
                         template(
                             basedir=file.path.parent if file else Path(),
@@ -380,8 +383,9 @@ class JinjaRule(AnsibleLintRule, TransformMixin):
             data = parse_yaml_from_file(str(file.path))
             if not isinstance(data, Mapping):
                 return results
+            content = file.content
             for key, v, _path in nested_items_path(data):
-                if isinstance(v, str):
+                if isinstance(v, str) and not is_unsafe_text(v, content):
                     reformatted, details, tag = self.check_whitespace(
                         v,
                         key=key,
@@ -941,7 +945,17 @@ if "pytest" in sys.modules:
 
     @pytest.mark.parametrize(
         ("lintable", "matches"),
-        (pytest.param("examples/playbooks/vars/rule_jinja_vars.yml", 0, id="0"),),
+        (
+            pytest.param("examples/playbooks/vars/rule_jinja_vars.yml", 0, id="0"),
+            pytest.param(
+                "examples/playbooks/vars/rule_jinja_unsafe.yml", 0, id="unsafe"
+            ),
+            pytest.param(
+                "examples/playbooks/vars/rule_jinja_unsafe_fail.yml",
+                1,
+                id="unsafe-fail",
+            ),
+        ),
     )
     def test_jinja_file(
         lintable: str, matches: int, empty_rule_collection: RulesCollection
@@ -951,9 +965,8 @@ if "pytest" in sys.modules:
         errs = Runner(lintable, rules=empty_rule_collection).run()
         assert len(errs) == matches
         for err in errs:
-            assert isinstance(err, JinjaRule)
-            assert errs[0].tag == "jinja[invalid]"
-            assert errs[0].rule.id == "jinja"
+            assert err.tag == "jinja[invalid]"
+            assert err.rule.id == "jinja"
 
     def test_jinja_invalid(empty_rule_collection: RulesCollection) -> None:
         """Tests our ability to spot spacing errors inside jinja2 templates."""
@@ -967,6 +980,13 @@ if "pytest" in sys.modules:
         assert errs[1].tag == "jinja[invalid]"
         assert errs[1].rule.id == "jinja"
         assert errs[1].lineno in [9, 10, 13]  # 2.19 has better line identification
+
+    def test_jinja_unsafe_invalid(empty_rule_collection: RulesCollection) -> None:
+        """Tests that !unsafe values do not hide invalid templates next to them."""
+        empty_rule_collection.register(JinjaRule())
+        lintable = "examples/playbooks/rule-jinja-unsafe-fail.yml"
+        errs = Runner(lintable, rules=empty_rule_collection).run()
+        assert [(err.tag, err.lineno) for err in errs] == [("jinja[invalid]", 15)]
 
     def test_jinja_valid(empty_rule_collection: RulesCollection) -> None:
         """Tests our ability to parse jinja, even when variables may not be defined."""
