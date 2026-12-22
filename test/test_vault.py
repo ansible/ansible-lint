@@ -52,6 +52,18 @@ def test_vault_secrets_bad_file(monkeypatch: pytest.MonkeyPatch) -> None:
     assert secret.bytes == b"x"
 
 
+def test_vault_secrets_skip_prompt_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prompt-based vault identities are ignored during linting."""
+    monkeypatch.setattr(utils, "_vault_secrets", None)
+    monkeypatch.setattr(ansible_constants, "DEFAULT_VAULT_IDENTITY_LIST", ["prompt"])
+    monkeypatch.setattr(ansible_constants, "DEFAULT_VAULT_PASSWORD_FILE", None)
+
+    secrets = utils._get_vault_secrets()  # ruff:ignore[private-member-access]
+
+    assert len(secrets) == 1
+    assert secrets[0][1].bytes == b"x"
+
+
 def test_vault_password_script_is_not_executed(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

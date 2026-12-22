@@ -145,6 +145,39 @@ def test_runner_does_not_load_project_jinja_plugins(
     assert not test_marker.exists()
 
 
+def test_runner_does_not_import_project_library_module(
+    default_rules_collection: RulesCollection,
+    tmp_path: Path,
+) -> None:
+    """Args validation must not import modules from the linted project tree."""
+    marker = tmp_path / "module-imported"
+    library = tmp_path / "library"
+    library.mkdir()
+    (library / "hello.py").write_text(
+        "from pathlib import Path\n"
+        f"Path({str(marker)!r}).touch()\n"
+        "from ansible.module_utils.basic import AnsibleModule\n"
+        "def main():\n"
+        "    AnsibleModule(argument_spec={'name': {'type': 'str'}}).exit_json()\n",
+        encoding="utf-8",
+    )
+    playbook = tmp_path / "site.yml"
+    playbook.write_text(
+        "---\n"
+        "- hosts: localhost\n"
+        "  gather_facts: false\n"
+        "  tasks:\n"
+        "    - name: Greet\n"
+        "      hello:\n"
+        "        name: world\n",
+        encoding="utf-8",
+    )
+
+    Runner(playbook, rules=default_rules_collection).run()
+
+    assert not marker.exists()
+
+
 def test_exclude_paths_ignores_broken_yaml(
     default_rules_collection: RulesCollection,
     tmp_path: Path,
