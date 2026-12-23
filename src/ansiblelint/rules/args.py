@@ -88,6 +88,18 @@ class ValidationPassedError(Exception):
     """Exception to be raised when validation passes."""
 
 
+def _task_option_key(
+    options: dict[str, Any], name: str, argument_spec: dict[str, Any]
+) -> str:
+    """Return the option name, or the alias the task uses for it."""
+    aliases: list[str] = argument_spec.get(name, {}).get("aliases") or []
+    # ansible-core validates the value of the last alias set in the task.
+    for alias in reversed(aliases):
+        if alias in options:
+            return alias
+    return name
+
+
 class CustomAnsibleModule(basic.AnsibleModule):
     """Mock AnsibleModule class."""
 
@@ -176,10 +188,20 @@ class ArgsRule(AnsibleLintRule):
             for key in workarounds_drop_map[loaded_module.resolved_fqcn]:
                 module_args.pop(key, None)
 
+        # Error messages use canonical option names, but tasks can use aliases.
+        module_spec: dict[str, Any] = {}
+
+        class SpecCapturingModule(CustomAnsibleModule):
+            def __init__(
+                self, argument_spec: dict[str, Any], *args: Any, **kwargs: Any
+            ) -> None:
+                module_spec.update(argument_spec)
+                super().__init__(argument_spec, *args, **kwargs)
+
         with mock.patch.object(
             mock_ansible_module,
             "AnsibleModule",
-            CustomAnsibleModule,
+            SpecCapturingModule,
         ):
             if not loaded_module.plugin_resolved_name:
                 _logger.warning(
@@ -245,7 +267,9 @@ class ArgsRule(AnsibleLintRule):
                             failed_msg = fio.getvalue()
                     if failed_msg:
                         results.extend(
-                            self._parse_failed_msg(failed_msg, task, module_name, file),
+                            self._parse_failed_msg(
+                                failed_msg, task, module_name, file, module_spec
+                            ),
                         )
 
                 sanitized_results = self._sanitize_results(results, module_name)
@@ -275,6 +299,7 @@ class ArgsRule(AnsibleLintRule):
         task: Task,
         module_name: str,
         file: Lintable | None = None,
+        argument_spec: dict[str, Any] | None = None,
     ) -> list[MatchError]:
         """Parse failed message and return list of MatchError."""
         results: list[MatchError] = []
@@ -290,6 +315,9 @@ class ArgsRule(AnsibleLintRule):
         if option_type_check_error:
             # ignore options with templated variable value with type check errors
             option_key = option_type_check_error.group("name")
+            option_key = _task_option_key(
+                task["action"], option_key, argument_spec or {}
+            )
             option_value = task["action"][option_key]
             if has_jinja(option_value):
                 _logger.debug(
@@ -306,8 +334,11 @@ class ArgsRule(AnsibleLintRule):
         if value_not_in_choices_error:
             # ignore templated value not in allowed choices
             choice_key = value_not_in_choices_error.group("name")
+            choice_key = _task_option_key(
+                task["action"], choice_key, argument_spec or {}
+            )
             choice_value = task["action"].get(choice_key)
-            if has_jinja(choice_value):
+            if isinstance(choice_value, str) and has_jinja(choice_value):
                 _logger.debug(
                     "Value checking ignored for '%s' option in task '%s' at line %s.",
                     choice_key,

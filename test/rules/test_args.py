@@ -9,7 +9,7 @@ import pytest
 
 from ansiblelint.file_utils import Lintable
 from ansiblelint.rules import RulesCollection
-from ansiblelint.rules.args import ArgsRule
+from ansiblelint.rules.args import ArgsRule, _task_option_key
 from ansiblelint.runner import Runner
 
 if TYPE_CHECKING:
@@ -150,3 +150,40 @@ def test_args_rule_skips_when_resolved_path_is_lint_mock(
         file=Lintable("test.yml", kind="tasks"),
     )
     assert results == []
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    (
+        pytest.param({"update_cache": True}, "update_cache", id="name"),
+        pytest.param({"update-cache": True}, "update-cache", id="alias"),
+        pytest.param(
+            {"update_cache": True, "update-cache": False},
+            "update-cache",
+            id="name_and_alias",
+        ),
+        pytest.param({}, "update_cache", id="missing"),
+    ),
+)
+def test_task_option_key(options: dict[str, Any], expected: str) -> None:
+    """Find the task key whose value ansible-core validates."""
+    argument_spec = {"update_cache": {"type": "bool", "aliases": ["update-cache"]}}
+    assert _task_option_key(options, "update_cache", argument_spec) == expected
+
+
+def test_args_parse_failed_msg_aliased_list_choice() -> None:
+    """Report a list value set by an alias instead of crashing."""
+
+    class MockTask:
+        action: dict[str, Any] = {"checksum": ["bogus"]}
+        line = 1
+
+        def __getitem__(self, key: str) -> object:
+            return getattr(self, key)
+
+    failed_msg = '{"msg": "value of checksum_algorithm must be one of: md5, sha1"}'
+    argument_spec = {"checksum_algorithm": {"aliases": ["checksum"]}}
+    results = ArgsRule()._parse_failed_msg(  # ruff:ignore[private-member-access]
+        failed_msg, cast("Task", MockTask()), "stat", argument_spec=argument_spec
+    )
+    assert len(results) == 1
