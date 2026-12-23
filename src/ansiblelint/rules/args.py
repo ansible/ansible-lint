@@ -338,7 +338,7 @@ class ArgsRule(AnsibleLintRule):
                 task["action"], choice_key, argument_spec or {}
             )
             choice_value = task["action"].get(choice_key)
-            if has_jinja(choice_value):
+            if isinstance(choice_value, str) and has_jinja(choice_value):
                 _logger.debug(
                     "Value checking ignored for '%s' option in task '%s' at line %s.",
                     choice_key,

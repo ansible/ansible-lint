@@ -169,3 +169,21 @@ def test_task_option_key(options: dict[str, Any], expected: str) -> None:
     """Find the task key whose value ansible-core validates."""
     argument_spec = {"update_cache": {"type": "bool", "aliases": ["update-cache"]}}
     assert _task_option_key(options, "update_cache", argument_spec) == expected
+
+
+def test_args_parse_failed_msg_aliased_list_choice() -> None:
+    """Report a list value set by an alias instead of crashing."""
+
+    class MockTask:
+        action: dict[str, Any] = {"checksum": ["bogus"]}
+        line = 1
+
+        def __getitem__(self, key: str) -> object:
+            return getattr(self, key)
+
+    failed_msg = '{"msg": "value of checksum_algorithm must be one of: md5, sha1"}'
+    argument_spec = {"checksum_algorithm": {"aliases": ["checksum"]}}
+    results = ArgsRule()._parse_failed_msg(  # ruff:ignore[private-member-access]
+        failed_msg, cast("Task", MockTask()), "stat", argument_spec=argument_spec
+    )
+    assert len(results) == 1
