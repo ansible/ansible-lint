@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import logging
 import os
 import sys
@@ -606,23 +605,18 @@ def path_is_inside(child: Path, parent: Path) -> bool:
 
 def expand_dirs_in_lintables(lintables: set[Lintable]) -> None:
     """Return all recognized lintables within given directory."""
-    should_expand = False
+    # Resolving a path reads the filesystem, so each one is resolved only once
+    dirs = {item.path.resolve() for item in lintables if item.path.is_dir()}
 
-    for item in lintables:
-        if item.path.is_dir():
-            should_expand = True
-            break
-
-    if should_expand:
+    if dirs:
         # this relies on git and we do not want to call unless needed
         all_files = discover_lintables(options)
         initial_count = len(lintables)
 
-        for item in copy.copy(lintables):
-            if item.path.is_dir():
-                for filename in all_files:
-                    if path_is_inside(Path(filename), item.path):
-                        lintables.add(Lintable(filename))
+        for filename in all_files:
+            path = Path(filename).resolve()
+            if path in dirs or not dirs.isdisjoint(path.parents):
+                lintables.add(Lintable(filename))
 
         expanded_count = len(lintables) - initial_count
         if expanded_count > 0:

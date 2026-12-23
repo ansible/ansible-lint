@@ -687,6 +687,28 @@ def test_expand_dirs_in_lintables_relative_paths(tmp_path: Path) -> None:
         os.chdir(original_cwd)
 
 
+def test_expand_dirs_in_lintables_picks_files_below_given_dirs(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Only files below a given directory are added, including through a symlink."""
+    for name in ("web", "web_extra", "db"):
+        (tmp_path / "roles" / name / "tasks").mkdir(parents=True)
+        (tmp_path / "roles" / name / "tasks" / "main.yml").write_text(
+            "---\n", encoding="utf-8"
+        )
+    (tmp_path / "db_link").symlink_to(tmp_path / "roles" / "db")
+
+    monkeypatch.chdir(tmp_path)
+    lintables: set[Lintable] = {Lintable("roles/web"), Lintable("db_link")}
+    monkeypatch.setattr(options, "lintables", ["."])
+    monkeypatch.setattr(options, "exclude_paths", [])
+    expand_dirs_in_lintables(lintables)
+
+    added = {str(item.path) for item in lintables if not item.path.is_dir()}
+    assert added == {"roles/web/tasks/main.yml", "roles/db/tasks/main.yml"}
+
+
 def test_expand_dirs_in_lintables_warns_on_expansion(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
