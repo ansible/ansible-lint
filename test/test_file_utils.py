@@ -426,6 +426,21 @@ def test_lintable_with_new_file(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    "content",
+    (
+        pytest.param("---\n- 42\n", id="int"),
+        pytest.param("---\n-\n- name: a\n", id="null"),
+        pytest.param("---\n- hosts\n", id="str"),
+    ),
+)
+def test_guess_kind_non_mapping_first_item(content: str) -> None:
+    """Generic YAML lists whose first item is not a mapping stay as yaml kind."""
+    lintable = Lintable("generic.yml", content=content, kind="yaml")
+    assert lintable.kind == "yaml"
+    assert isinstance(lintable.data, list)
+
+
+@pytest.mark.parametrize(
     ("path", "force", "content", "updated_content", "updated"),
     (
         pytest.param(

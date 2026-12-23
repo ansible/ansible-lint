@@ -341,6 +341,7 @@ class Lintable:
             if (
                 isinstance(self.data, list)
                 and len(self.data) > 0
+                and isinstance(self.data[0], dict)
                 and (
                     "hosts" in self.data[0]
                     or "import_playbook" in self.data[0]
