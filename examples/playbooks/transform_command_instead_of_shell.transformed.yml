@@ -23,3 +23,23 @@
       args:
         executable: /bin/bash
       changed_when: false
+
+    - name: Shell with inline environment variable
+      ansible.builtin.shell:
+        cmd: FOO=bar printenv FOO
+      changed_when: false
+
+    - name: Shell with inline environment variable after a template
+      ansible.builtin.shell:
+        cmd: "{{ extra_env | default('') }} FOO=bar printenv FOO"
+      changed_when: false
+
+    - name: Shell with exported environment variable
+      ansible.builtin.shell:
+        cmd: export FOO=bar
+      changed_when: false
+
+    - name: Shell with environment variable set by env
+      ansible.builtin.command:
+        cmd: env FOO=bar printenv FOO
+      changed_when: false
