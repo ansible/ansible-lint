@@ -1202,6 +1202,44 @@ def test_import_playbook_children_checks_import_of_unchecked_parent(
     assert inner.resolve() not in app.syntax_check_passed
 
 
+def test_import_playbook_children_checks_collection_import_of_checked_parent(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Verify a collection playbook is still checked if its parent passed."""
+    from ansiblelint.app import App
+    from ansiblelint.config import Options
+    from ansiblelint.rules import RulesCollection
+
+    playbooks = tmp_path / "ansible_collections" / "foo" / "bar" / "playbooks"
+    playbooks.mkdir(parents=True)
+    inner = playbooks / "inner.yml"
+    inner.write_text("---\n- hosts: localhost\n  tasks: []\n")
+    outer = tmp_path / "outer.yml"
+    outer.write_text("---\n- import_playbook: foo.bar.inner\n")
+
+    app = App(options=Options())
+    rules = RulesCollection(app=app)
+    handler = utils.HandleChildren(rules=rules, app=app)
+    app.syntax_check_passed.add(outer.resolve())
+    checked: list[str] = []
+
+    def record_has_playbook(playbook: str) -> bool:
+        checked.append(playbook)
+        return True
+
+    monkeypatch.setattr(app.runtime, "has_playbook", record_has_playbook)
+    monkeypatch.setattr(app.runtime.config, "collections_paths", [str(tmp_path)])
+
+    children = handler.import_playbook_children(
+        Lintable(outer), "import_playbook", "foo.bar.inner", "playbook"
+    )
+
+    assert children == []
+    assert checked == [str(inner)]
+    assert inner.resolve() not in app.syntax_check_passed
+
+
 def test_import_playbook_children_extra_vars_recheck_fails(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
