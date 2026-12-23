@@ -29,6 +29,7 @@ import pytest
 from ansiblelint import formatters
 from ansiblelint.file_utils import Lintable
 from ansiblelint.runner import Runner
+from ansiblelint.types import TrustedAsTemplate
 
 if TYPE_CHECKING:
     from ansiblelint.rules import RulesCollection
@@ -481,3 +482,22 @@ def test_map_syntax_check_workers(
         files,
     )
     assert results == [["become.yml"], ["valid.yml"]]
+
+
+def test_templated_include_not_traversed(
+    default_rules_collection: RulesCollection,
+) -> None:
+    """Ensure that an include with a Jinja file name is not traversed."""
+    runner = Runner(
+        "examples/playbooks/include-tasks-jinja-name.yml",
+        rules=default_rules_collection,
+    )
+    matches = runner.run()
+    # A file that fails to load is still listed in checked_files.
+    assert not [match for match in matches if match.rule.id == "load-failure"]
+    names = {lintable.path.name for lintable in runner.checked_files}
+    expected = {"include-tasks-jinja-name.yml"}
+    if TrustedAsTemplate is None:
+        # ansible-core < 2.19 renders the file name, so the child is found.
+        expected.add("included-with-lint.yml")
+    assert names == expected

@@ -38,6 +38,16 @@ class LatestRule(AnsibleLintRule):
             task["action"]["__ansible_module__"] == "git"
             and task["action"].get("version", "HEAD") == "HEAD"
         ):
+            update = task["action"].get("update", True)
+            if (
+                (isinstance(update, bool) and not update)
+                or (isinstance(update, int) and update == 0)
+                or (
+                    isinstance(update, str)
+                    and update.lower() in {"false", "f", "no", "n", "off", "0"}
+                )
+            ):
+                return False
             return self.create_matcherror(tag="latest[git]", filename=file)
         if (
             task["action"]["__ansible_module__"] == "hg"
