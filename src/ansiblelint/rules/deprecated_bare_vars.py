@@ -71,7 +71,9 @@ class UsingBareVariablesIsDeprecatedRule(AnsibleLintRule):
                 if not isinstance(items, list | tuple):
                     items = [items]
                 for var in items:
-                    return self._matchvar(var, task, loop_type)
+                    result = self._matchvar(var, task, loop_type)
+                    if result:
+                        return result
             elif loop_type == "with_subelements":
                 return self._matchvar(task[loop_type][0], task, loop_type)
             elif loop_type in ["with_sequence", "with_ini", "with_inventory_hostnames"]:
@@ -100,7 +102,7 @@ class UsingBareVariablesIsDeprecatedRule(AnsibleLintRule):
             )
             if not valid:
                 message = "Possible bare variable '{0}' used in a '{1}' loop. You should use the full variable syntax ('{{{{ {0} }}}}') or convert it to a list if that is not really a variable."
-                return message.format(task[loop_type], loop_type)
+                return message.format(varstring, loop_type)
         return False
 
 
@@ -126,3 +128,15 @@ if "pytest" in sys.modules:
         bad_runner = Runner(failure, rules=empty_rule_collection)
         errs = bad_runner.run()
         assert len(errs) == 11
+
+    @pytest.mark.parametrize(
+        "loop_type",
+        ("with_nested", "with_together", "with_flattened", "with_filetree"),
+    )
+    def test_use_bare_checks_all_items(loop_type: str) -> None:
+        """A bare variable after a valid first item must still be reported."""
+        rule = UsingBareVariablesIsDeprecatedRule()
+        task = {loop_type: ["{{ my_list }}", "my_list2"]}  # type: ignore[dict-item]
+        result = rule.matchtask(task)  # type: ignore[arg-type]
+        assert isinstance(result, str)
+        assert "'my_list2'" in result
