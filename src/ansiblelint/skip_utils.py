@@ -156,6 +156,8 @@ def _apply_skipped_rules_to_metadata(  # type: ignore[no-any-unimported]
         not isinstance(pyyaml_data, str)
         and isinstance(pyyaml_data, collections.abc.Sequence)
         and skipped_rules
+        and pyyaml_data
+        and isinstance(pyyaml_data[0], MutableMapping)
     ):
         pyyaml_data[0][SKIPPED_RULES_KEY] = skipped_rules
     return pyyaml_data
