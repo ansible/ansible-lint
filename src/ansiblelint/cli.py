@@ -30,6 +30,13 @@ from ansiblelint.output import console_stderr
 from ansiblelint.schemas.main import validate_file_schema
 from ansiblelint.yaml_utils import clean_json
 
+try:
+    import argcomplete
+
+    HAS_ARGCOMPLETE = True
+except ImportError:  # pragma: no cover
+    HAS_ARGCOMPLETE = False
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
@@ -624,6 +631,8 @@ def get_config(arguments: list[str]) -> Options:
             arguments[i] = "--format=pep8"
             msg = f"Deprecated `{value}` cli option replaced with current `{arguments[i]}` option. This alias will be removed in a future release."
             _logger.warning(msg)
+    if HAS_ARGCOMPLETE:
+        argcomplete.autocomplete(parser)
     options = Options(**vars(parser.parse_args(arguments)))
 
     # docs is not document, being used for internal documentation building
