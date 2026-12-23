@@ -36,7 +36,10 @@ if TYPE_CHECKING:
     from ansiblelint.utils import Task
 
 
-_ENV_ASSIGNMENT_RE = re.compile(r"^\s*[A-Za-z_]\w*=")
+# Jinja can render to an empty string, so an assignment after it can still be first.
+_ENV_ASSIGNMENT_RE = re.compile(
+    r"^\s*(?:JINJA_[A-Z]+\s+)*(?:export\s+)?[A-Za-z_]\w*=",
+)
 
 
 class UseCommandInsteadOfShellRule(AnsibleLintRule, TransformMixin):
@@ -89,8 +92,8 @@ class UseCommandInsteadOfShellRule(AnsibleLintRule, TransformMixin):
         :param data: The data to transform.
         """
         if match.tag == "command-instead-of-shell":
-            # The command module would run a leading VAR=value as the executable,
-            # so leave these for the user to move into environment.
+            # The command module would run a leading VAR=value or export as the
+            # executable, so leave these for the user to move into environment.
             if match.task and _ENV_ASSIGNMENT_RE.match(
                 self.unjinja(get_cmd_args(match.task)),
             ):
