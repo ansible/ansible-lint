@@ -112,3 +112,8 @@
     - name: Templated option set by its alias should pass (Bug 4568)
       ansible.builtin.apt:
         update-cache: "{{ apt_update_cache }}"
+
+    - name: Templated choice set by its alias should pass (Bug 4568)
+      community.general.ufw:
+        policy: "{{ ufw_policy }}"
+        direction: incoming

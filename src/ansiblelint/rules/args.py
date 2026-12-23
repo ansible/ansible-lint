@@ -334,6 +334,9 @@ class ArgsRule(AnsibleLintRule):
         if value_not_in_choices_error:
             # ignore templated value not in allowed choices
             choice_key = value_not_in_choices_error.group("name")
+            choice_key = _task_option_key(
+                task["action"], choice_key, argument_spec or {}
+            )
             choice_value = task["action"].get(choice_key)
             if has_jinja(choice_value):
                 _logger.debug(
