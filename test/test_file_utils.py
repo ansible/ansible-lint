@@ -431,6 +431,8 @@ def test_lintable_with_new_file(tmp_path: Path) -> None:
         pytest.param("---\n- 42\n", id="int"),
         pytest.param("---\n-\n- name: a\n", id="null"),
         pytest.param("---\n- hosts\n", id="str"),
+        pytest.param("---\n- hosts # noqa: yaml\n", id="str-noqa"),
+        pytest.param("---\n- foo # noqa: yaml\n- bar\n", id="str-noqa-other"),
     ),
 )
 def test_guess_kind_non_mapping_first_item(content: str) -> None:
