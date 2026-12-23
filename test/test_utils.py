@@ -1129,6 +1129,117 @@ def test_import_playbook_children_reuses_syntax_check(
     assert children[0].path.name == "inner.yml"
 
 
+def test_import_playbook_children_trusts_parent_syntax_check(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Verify imports of a syntax-checked parent are not checked again, recursively."""
+    from ansiblelint.app import App
+    from ansiblelint.config import Options
+    from ansiblelint.rules import RulesCollection
+
+    (tmp_path / "sub").mkdir()
+    inner = tmp_path / "sub" / "inner.yml"
+    inner.write_text("---\n- hosts: localhost\n  tasks: []\n")
+    middle = tmp_path / "middle.yml"
+    middle.write_text("---\n- import_playbook: sub/inner.yml\n")
+    outer = tmp_path / "outer.yml"
+    outer.write_text("---\n- import_playbook: middle.yml\n")
+
+    app = App(options=Options())
+    rules = RulesCollection(app=app)
+    handler = utils.HandleChildren(rules=rules, app=app)
+    app.syntax_check_passed.add(outer.resolve())
+
+    def fail_has_playbook(_playbook: str) -> bool:
+        msg = "has_playbook must not run for an import of a checked playbook"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(app.runtime, "has_playbook", fail_has_playbook)
+
+    children = handler.import_playbook_children(
+        Lintable(outer), "import_playbook", "middle.yml", "playbook"
+    )
+    assert [child.path.name for child in children] == ["middle.yml"]
+
+    children = handler.import_playbook_children(
+        children[0], "import_playbook", "sub/inner.yml", "playbook"
+    )
+    assert [child.path.name for child in children] == ["inner.yml"]
+
+
+def test_import_playbook_children_checks_import_of_unchecked_parent(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Verify imports of a parent that did not pass the syntax check are still checked."""
+    from ansiblelint.app import App
+    from ansiblelint.config import Options
+    from ansiblelint.rules import RulesCollection
+
+    inner = tmp_path / "inner.yml"
+    inner.write_text("---\n- hosts: localhost\n  tasks: []\n")
+    outer = tmp_path / "outer.yml"
+    outer.write_text("---\n- import_playbook: inner.yml\n")
+
+    app = App(options=Options())
+    rules = RulesCollection(app=app)
+    handler = utils.HandleChildren(rules=rules, app=app)
+    checked: list[str] = []
+
+    def record_has_playbook(playbook: str) -> bool:
+        checked.append(playbook)
+        return False
+
+    monkeypatch.setattr(app.runtime, "has_playbook", record_has_playbook)
+
+    children = handler.import_playbook_children(
+        Lintable(outer), "import_playbook", "inner.yml", "playbook"
+    )
+
+    assert children == []
+    assert checked == [str(inner)]
+    assert inner.resolve() not in app.syntax_check_passed
+
+
+def test_import_playbook_children_checks_collection_import_of_checked_parent(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Verify a collection playbook is still checked if its parent passed."""
+    from ansiblelint.app import App
+    from ansiblelint.config import Options
+    from ansiblelint.rules import RulesCollection
+
+    playbooks = tmp_path / "ansible_collections" / "foo" / "bar" / "playbooks"
+    playbooks.mkdir(parents=True)
+    inner = playbooks / "inner.yml"
+    inner.write_text("---\n- hosts: localhost\n  tasks: []\n")
+    outer = tmp_path / "outer.yml"
+    outer.write_text("---\n- import_playbook: foo.bar.inner\n")
+
+    app = App(options=Options())
+    rules = RulesCollection(app=app)
+    handler = utils.HandleChildren(rules=rules, app=app)
+    app.syntax_check_passed.add(outer.resolve())
+    checked: list[str] = []
+
+    def record_has_playbook(playbook: str) -> bool:
+        checked.append(playbook)
+        return True
+
+    monkeypatch.setattr(app.runtime, "has_playbook", record_has_playbook)
+    monkeypatch.setattr(app.runtime.config, "collections_paths", [str(tmp_path)])
+
+    children = handler.import_playbook_children(
+        Lintable(outer), "import_playbook", "foo.bar.inner", "playbook"
+    )
+
+    assert children == []
+    assert checked == [str(inner)]
+    assert inner.resolve() not in app.syntax_check_passed
+
+
 def test_import_playbook_children_extra_vars_recheck_fails(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
