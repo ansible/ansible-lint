@@ -587,7 +587,7 @@ def fixture_test_result(
         :param _kwargs: Keyword arguments
         """
 
-    setattr(match.lintable, "write", write)  # ruff:ignore[setattr-with-constant]
+    setattr(match.lintable, "write", write)  # ruff:ignore[set-attr-with-constant]
 
     assert match.rule.id == TransformTests.ID
     assert match.filename == TransformTests.FILE_NAME
@@ -665,7 +665,7 @@ def test_transform_no_tb(
         raise RuntimeError(exception_msg)
 
     if isinstance(result.matches[0].rule, TransformMixin):
-        setattr(result.matches[0].rule, "transform", transform)  # ruff:ignore[setattr-with-constant]
+        setattr(result.matches[0].rule, "transform", transform)  # ruff:ignore[set-attr-with-constant]
     else:
         err = "Rule is not a TransformMixin"
         raise TypeError(err)
@@ -789,7 +789,7 @@ def test_transform_not_applied(
         match.fixed = False
 
     if isinstance(result.matches[0].rule, TransformMixin):
-        setattr(result.matches[0].rule, "transform", transform)  # ruff:ignore[setattr-with-constant]
+        setattr(result.matches[0].rule, "transform", transform)  # ruff:ignore[set-attr-with-constant]
     else:
         err = "Rule is not a TransformMixin"
         raise TypeError(err)
