@@ -244,7 +244,8 @@ class WriteArgAction(argparse.Action):
                 namespace.lintables = [values]
                 values = []
         if isinstance(values, str):
-            values = values.split(",")
+            # An empty value, as in --fix=, is the same as a bare --fix.
+            values = [value for value in values.split(",") if value]
         default = [self.const] if isinstance(self.const, str) else self.const
         previous_values = getattr(namespace, self.dest, default) or default
         # A bare --fix keeps the values of an earlier --fix.

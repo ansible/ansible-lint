@@ -362,6 +362,7 @@ def test_argcomplete_does_not_affect_normal_parsing(
         pytest.param(["--fix=none"], [], id="none"),
         pytest.param(["--fix=all"], ["all"], id="all"),
         pytest.param(["--fix"], ["rule-tag", "rule-id"], id="no-value"),
+        pytest.param(["--fix="], ["rule-tag", "rule-id"], id="empty-value"),
         pytest.param(["--fix=all", "--fix"], ["all"], id="all-and-no-value"),
         pytest.param(["--fix=rule-id", "--fix"], ["rule-id"], id="id-and-no-value"),
     ),
@@ -383,6 +384,7 @@ def test_fix_cli_overrides_config(
     ("args", "expected"),
     (
         pytest.param(["--fix"], ["all"], id="no-value"),
+        pytest.param(["--fix="], ["all"], id="empty-value"),
         pytest.param(["--fix=all", "--fix"], ["all"], id="all-and-no-value"),
         pytest.param(["--fix=rule-id", "--fix"], ["rule-id"], id="id-and-no-value"),
     ),
