@@ -452,7 +452,8 @@ def _get_path_to_task_in_tasks_block(
                 lineno,
                 task,
                 nested_task_keys,
-                next_task_line_index,
+                # the last task ends where the block that holds it ends
+                last_lineno if next_task_line_index is None else next_task_line_index,
             )
             if subtask_path:
                 # mypy gets confused without this typehint

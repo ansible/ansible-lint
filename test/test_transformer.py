@@ -221,6 +221,13 @@ def fixture_runner_result(
             id="4114",
         ),
         pytest.param(
+            "examples/playbooks/transform-block-then-handlers.yml",
+            1,
+            True,
+            True,
+            id="block-then-handlers",
+        ),
+        pytest.param(
             "examples/playbooks/transform-name.yml",
             3,
             True,

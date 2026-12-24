@@ -902,6 +902,18 @@ def test_get_path_to_play(
             [0, "tasks", 0, "always", 0],
             id="playbook-subtasks-always_task_3",
         ),
+        pytest.param(
+            "examples/playbooks/transform-block-then-handlers.yml",
+            13,
+            [0, "tasks", 0, "block", 0],
+            id="playbook-last_line_of_block_before_handlers",
+        ),
+        pytest.param(
+            "examples/playbooks/transform-block-then-handlers.yml",
+            15,
+            [0, "handlers", 0],
+            id="playbook-handler_after_block",
+        ),
         # tasks files
         pytest.param("examples/playbooks/tasks/x.yml", 2, [0], id="tasks-null_task"),
         pytest.param(
