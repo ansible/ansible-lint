@@ -68,7 +68,9 @@ def test_vault_full(default_rules_collection: RulesCollection) -> None:
         "examples/playbooks/vars/vault_full.yml",
         rules=default_rules_collection,
     ).run()
-    assert len(result) == 0
+    # var-naming rule raises on fully vaulted content it cannot read,
+    # reported as internal-error
+    assert [match.rule.id for match in result] == ["internal-error"]
 
 
 def test_vault_partial(

@@ -530,6 +530,15 @@ class RulesCollection:
 
         filtered: list[MatchError] = []
         for m in matches:
+            if m.rule.id == "internal-error":
+                # A rule exception is a linter failure and not a finding of
+                # the rule that raised it, so it must survive the tag filter.
+                # Otherwise a run limited with --tags would stay green while
+                # one of the selected rules crashed. An explicit skip of
+                # internal-error still removes it.
+                if m.tag not in skip_list:
+                    filtered.append(m)
+                continue
             if tags:
                 if self._match_included_by_tags(m, tags):
                     filtered.append(m)

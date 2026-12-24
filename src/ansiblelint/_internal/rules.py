@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -97,13 +98,18 @@ class BaseRule:
         return self._shortdesc or self.__doc__ or ""
 
     def getmatches(self, file: Lintable) -> list[MatchError]:
-        """Return all matches while ignoring exceptions."""
+        """Return all matches, reporting rule exceptions as internal errors."""
         matches = []
         if not file.path.is_dir():
             for method in [self.matchlines, self.matchtasks, self.matchyaml]:
                 try:
                     matches.extend(method(file))
                 except Exception as exc:  # pylint: disable=broad-except
+                    # Local import to avoid a circular import with errors.py
+                    from ansiblelint.errors import (  # pylint: disable=import-outside-toplevel
+                        MatchError,
+                    )
+
                     _logger.warning(
                         "Ignored exception from %s.%s while processing %s: %s",
                         self.__class__.__name__,
@@ -112,6 +118,22 @@ class BaseRule:
                         exc,
                     )
                     _logger.debug("Ignored exception details", exc_info=True)
+                    matches.append(
+                        MatchError(
+                            message=(
+                                f"Unexpected exception from "
+                                f"{self.__class__.__name__}.{method.__name__}: {exc}"
+                            ),
+                            lintable=file,
+                            rule=(
+                                self._collection["internal-error"]
+                                if self._collection is not None
+                                else RuntimeErrorRule()
+                            ),
+                            details=traceback.format_exc(),
+                        ),
+                    )
+                    break
         else:
             matches.extend(self.matchdir(file))
         return matches
