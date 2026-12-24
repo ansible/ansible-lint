@@ -118,3 +118,95 @@ def test_raising_custom_rule_fails_run(tmp_path: Path) -> None:
 
     assert result.returncode == RC.VIOLATIONS_FOUND, result
     assert "internal-error" in result.stdout
+
+
+def test_rule_exception_survives_tag_filtering(app: App) -> None:
+    """A rule that raises must be reported even when the run is tag-scoped."""
+
+    class RaisingRule(AnsibleLintRule):
+        """Rule that raises inside its match method."""
+
+        id = "raising-rule"
+        tags = ["idiom"]
+
+        def match(self, line: str) -> bool:
+            """Raise an unexpected exception."""
+            msg = "boom"
+            raise RuntimeError(msg)
+
+    collection = RulesCollection(app=app)
+    collection.register(RaisingRule())
+
+    matches = collection.run(
+        Lintable("playbook.yml", content="---\n- foo: bar\n"),
+        tags={"idiom"},
+    )
+
+    # The exception is reported even though the rule is selected by tag only.
+    assert [match.rule.id for match in matches] == ["internal-error"]
+
+
+def test_raising_custom_rule_fails_tag_scoped_run(tmp_path: Path) -> None:
+    """A raising custom rule must fail a run that is limited to its tag."""
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    (rules_dir / "raising_rule.py").write_text(
+        '"""Custom rule that always raises."""\n'
+        "from ansiblelint.rules import AnsibleLintRule\n"
+        "\n"
+        "class RaisingRule(AnsibleLintRule):\n"
+        '    """Rule that raises inside matchtask."""\n'
+        '    id = "raising-rule"\n'
+        '    tags = ["x"]\n'
+        "    def matchtask(self, task, file=None):\n"
+        '        raise RuntimeError("boom")\n',
+        encoding="utf-8",
+    )
+    playbook = tmp_path / "playbook.yml"
+    playbook.write_text(
+        "---\n- name: Demo\n  hosts: localhost\n  tasks:\n"
+        "    - name: Ping\n      ansible.builtin.ping:\n",
+        encoding="utf-8",
+    )
+
+    result = run_ansible_lint("-r", str(rules_dir), "--tags", "x", str(playbook))
+
+    assert result.returncode == RC.VIOLATIONS_FOUND, result
+    assert "internal-error" in result.stdout
+
+
+def test_rule_exception_can_be_skipped(tmp_path: Path) -> None:
+    """A skipped internal-error finding must not fail the run."""
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    (rules_dir / "raising_rule.py").write_text(
+        '"""Custom rule that always raises."""\n'
+        "from ansiblelint.rules import AnsibleLintRule\n"
+        "\n"
+        "class RaisingRule(AnsibleLintRule):\n"
+        '    """Rule that raises inside matchtask."""\n'
+        '    id = "raising-rule"\n'
+        '    tags = ["x"]\n'
+        "    def matchtask(self, task, file=None):\n"
+        '        raise RuntimeError("boom")\n',
+        encoding="utf-8",
+    )
+    playbook = tmp_path / "playbook.yml"
+    playbook.write_text(
+        "---\n- name: Demo\n  hosts: localhost\n  tasks:\n"
+        "    - name: Ping\n      ansible.builtin.ping:\n",
+        encoding="utf-8",
+    )
+
+    result = run_ansible_lint(
+        "-r",
+        str(rules_dir),
+        "--tags",
+        "x",
+        "--skip-list",
+        "internal-error",
+        str(playbook),
+    )
+
+    assert result.returncode == RC.SUCCESS, result
+    assert "internal-error" not in result.stdout
