@@ -34,3 +34,12 @@ anti-pattern and does not produce expected results.
 !!! note
 
     This rule can be automatically fixed using [`--fix`](../autofix.md) option.
+
+!!! note
+
+    The automatic correction is not applied when the template only names a
+    value, like `when: "{{ item.when }}"`. Ansible resolves such a conditional
+    as indirection and evaluates the value the expression points at as the
+    condition itself, so removing the delimiters would change the meaning of
+    the construct. Such conditionals are still reported, but have to be
+    corrected by hand.
