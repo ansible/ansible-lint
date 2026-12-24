@@ -25,6 +25,7 @@ from ruamel.yaml.emitter import RoundTripEmitter, ScalarAnalysis
 # To make the type checkers happy, we import from ruamel.yaml.main instead.
 from ruamel.yaml.main import YAML
 from ruamel.yaml.parser import ParserError
+from ruamel.yaml.representer import RoundTripRepresenter
 from ruamel.yaml.scalarint import HexInt, ScalarInt
 from yamllint.config import YamlLintConfig
 
@@ -50,7 +51,6 @@ if TYPE_CHECKING:
 
     from ruamel.yaml.comments import LineCol
     from ruamel.yaml.nodes import ScalarNode
-    from ruamel.yaml.representer import RoundTripRepresenter
     from ruamel.yaml.tokens import CommentToken
 
     from ansiblelint.file_utils import Lintable
@@ -598,6 +598,20 @@ CustomConstructor.add_constructor(
 )
 
 
+class ExplicitNullRepresenter(RoundTripRepresenter):
+    """Custom YAML representer that dumps null values as ``null``."""
+
+    def represent_none(self, data: Any) -> ScalarNode:
+        """Return an explicit null representation."""
+        return self.represent_scalar("tag:yaml.org,2002:null", "null")
+
+
+ExplicitNullRepresenter.add_representer(
+    type(None),
+    ExplicitNullRepresenter.represent_none,
+)
+
+
 class FormattedEmitter(RoundTripEmitter):
     """Emitter that applies custom formatting rules when dumping YAML.
 
@@ -921,6 +935,7 @@ class FormattedYAML(YAML):
         "preferred_quote": '"',
         "min_spaces_inside": 0,
         "max_spaces_inside": 1,
+        "explicit_null": False,
     }
 
     def __init__(  # pylint: disable=too-many-arguments
@@ -933,6 +948,7 @@ class FormattedYAML(YAML):
         version: tuple[int, int] | None = None,
         config: dict[str, bool | int | str] | None = None,
         fix_comment_spaces: bool = True,
+        yamllint_file: Path | None = None,
     ):
         """Return a configured ``ruamel.yaml.YAML`` instance.
 
@@ -1003,7 +1019,7 @@ class FormattedYAML(YAML):
         # NB: We ignore some mypy issues because ruamel.yaml typehints are not great.
 
         if not config:
-            config = self._defaults_from_yamllint_config()
+            config = self._defaults_from_yamllint_config(yamllint_file)
 
         # these settings are derived from yamllint config
         self.explicit_start: bool = config["explicit_start"]  # type: ignore[assignment]
@@ -1049,6 +1065,8 @@ class FormattedYAML(YAML):
 
         # We need a custom constructor to preserve Octal formatting in YAML 1.1
         self.Constructor = CustomConstructor
+        if config.get("explicit_null", False):
+            self.Representer = ExplicitNullRepresenter
         self.Representer.add_representer(OctalIntYAML11, OctalIntYAML11.represent_octal)
 
         # We should preserve_quotes loads all strings as a str subclass that carries
@@ -1060,16 +1078,17 @@ class FormattedYAML(YAML):
         # or the quote that results in the least amount of escaping.
         self.preserve_quotes = True
 
-        # If needed, we can use this to change null representation to be explicit
-        # (see https://stackoverflow.com/a/44314840/1134951)
-        # self.Representer.add_representer(
-
     @staticmethod
-    def _defaults_from_yamllint_config() -> dict[str, bool | int | str]:
+    def _defaults_from_yamllint_config(
+        yamllint_file: Path | None = None,
+    ) -> dict[str, bool | int | str]:
         """Extract FormattedYAML-relevant settings from yamllint config if possible."""
-        config = FormattedYAML.default_config
+        config = cast(
+            "dict[str, bool | int | str]",
+            FormattedYAML.default_config.copy(),
+        )
 
-        for rule, rule_config in load_yamllint_config().rules.items():
+        for rule, rule_config in load_yamllint_config(yamllint_file).rules.items():
             if not rule_config:
                 # rule disabled
                 continue
@@ -1082,26 +1101,31 @@ class FormattedYAML(YAML):
             elif rule == "line-length":
                 config["width"] = rule_config["max"]
             elif rule == "braces":
-                min_spaces_inside = rule_config["min-spaces-inside"]
-                if min_spaces_inside:
-                    config["min_spaces_inside"] = int(min_spaces_inside)
-                max_spaces_inside = rule_config["max-spaces-inside"]
-                if max_spaces_inside:
-                    config["max_spaces_inside"] = int(max_spaces_inside)
+                config["min_spaces_inside"] = int(
+                    rule_config["min-spaces-inside"] or config["min_spaces_inside"],
+                )
+                config["max_spaces_inside"] = int(
+                    rule_config["max-spaces-inside"] or config["max_spaces_inside"],
+                )
             elif rule == "indentation":
                 indent_sequences = rule_config["indent-sequences"]
                 # one of: bool, "whatever", "consistent"
                 # so, we use True for "whatever" and "consistent"
                 config["indent_sequences"] = bool(indent_sequences)
             elif rule == "quoted-strings":  # pragma: no cover
-                quote_type = rule_config["quote-type"]
                 # one of: single, double, any
-                if quote_type == "single":
-                    config["preferred_quote"] = "'"
-                elif quote_type == "double":
-                    config["preferred_quote"] = '"'
+                config["preferred_quote"] = {"single": "'", "double": '"'}.get(
+                    rule_config["quote-type"],
+                    config["preferred_quote"],
+                )
+            elif rule == "empty-values":
+                config["explicit_null"] = any(
+                    value
+                    for option, value in rule_config.items()
+                    if option.startswith("forbid-")
+                )
 
-        return cast("dict[str, bool | int | str]", config)
+        return config
 
     @property
     def version(self) -> tuple[int, int] | None:

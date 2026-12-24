@@ -822,6 +822,7 @@ def _run_transformer_on_content(
     *,
     skip_list: list[str] | None = None,
     warn_list: list[str] | None = None,
+    yamllint_file: Path | None = None,
 ) -> str:
     """Write content to a tmp playbook, run Transformer.run(), return output."""
     tmp_path.mkdir(parents=True, exist_ok=True)
@@ -835,6 +836,7 @@ def _run_transformer_on_content(
         opts.skip_list = skip_list
     if warn_list:
         opts.warn_list = warn_list
+    opts.yamllint_file = yamllint_file
 
     result = get_matches(rules=rules, options=opts)
     transformer = Transformer(result, opts)
@@ -902,6 +904,32 @@ def test_transformer_respects_yaml_comments_skip_list(
     )
     assert "#test-comment" in out_warn
     assert "# test-comment" not in out_warn
+
+
+def test_transformer_respects_yamllint_file(
+    tmp_path: Path,
+    default_rules_collection: RulesCollection,
+) -> None:
+    """End-to-end: empty-values from --yamllint-file controls null formatting."""
+    content = "---\n- name: Play\n  hosts: localhost\n  vars:\n    foo: null\n"
+    yamllint_file = tmp_path / "yamllint.yml"
+    yamllint_file.write_text("rules:\n  empty-values: enable\n")
+
+    out_enabled = _run_transformer_on_content(
+        content,
+        tmp_path / "enabled",
+        default_rules_collection,
+        yamllint_file=yamllint_file,
+    )
+    assert "    foo: null\n" in out_enabled
+
+    # settings from the previous run must not leak into the next one
+    out_default = _run_transformer_on_content(
+        content,
+        tmp_path / "default",
+        default_rules_collection,
+    )
+    assert "    foo:\n" in out_default
 
 
 def test_transformer_warn_list_yaml_comments_not_marked_fixed(
