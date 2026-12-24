@@ -12,6 +12,7 @@ import pytest
 
 from ansiblelint import cli
 from ansiblelint.config import Options
+from ansiblelint.testing import run_ansible_lint
 
 if TYPE_CHECKING:
     from _pytest.monkeypatch import MonkeyPatch
@@ -283,3 +284,50 @@ def test_offline_config_used_when_no_cli(base_arguments: list[str]) -> None:
         result = cli.merge_config(file_config, cli_config)
 
     assert result.offline is True
+
+
+def test_argcomplete_completes_options(tmp_path: Path) -> None:
+    """Ensure option names are completed when the shell asks for completions."""
+    pytest.importorskip("argcomplete")
+    comp_line = "ansible-lint --fo"
+    output_file = tmp_path / "completions.txt"
+
+    # argcomplete ends the process it runs in, so it must be a subprocess
+    result = run_ansible_lint(
+        offline=False,
+        env={
+            "_ARGCOMPLETE": "1",
+            "_ARGCOMPLETE_STDOUT_FILENAME": str(output_file),
+            "COMP_LINE": comp_line,
+            "COMP_POINT": str(len(comp_line)),
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    completions = output_file.read_text(encoding="utf-8").split("\013")
+    assert "--format" in completions
+    assert "--force-color" in completions
+
+
+@pytest.mark.parametrize(
+    "installed",
+    (
+        pytest.param(True, id="installed"),
+        pytest.param(False, id="missing"),
+    ),
+)
+def test_argcomplete_does_not_affect_normal_parsing(
+    base_arguments: list[str],
+    monkeypatch: MonkeyPatch,
+    installed: bool,
+) -> None:
+    """Ensure arguments are parsed outside completion mode, with or without argcomplete."""
+    monkeypatch.delenv("_ARGCOMPLETE", raising=False)
+    if installed:
+        pytest.importorskip("argcomplete")
+    else:
+        monkeypatch.setattr(cli, "HAS_ARGCOMPLETE", False)
+
+    options = cli.get_config([*base_arguments, "-q"])
+
+    assert options.quiet == 1

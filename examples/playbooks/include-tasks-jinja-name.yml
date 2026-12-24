@@ -1,0 +1,8 @@
+---
+# A file name built by a Jinja expression is not resolved while looking
+# for children, so the included file is not traversed.
+- name: Fixture for include_tasks with a Jinja file name
+  hosts: localhost
+  tasks:
+    - name: Include tasks with a templated file name
+      ansible.builtin.include_tasks: "{{ 'tasks/included-with-lint.yml' }}"
