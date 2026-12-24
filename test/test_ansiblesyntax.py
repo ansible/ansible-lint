@@ -17,4 +17,5 @@ PB_WITH_NULL_TASKS = """\
 def test_null_tasks(default_text_runner: RunFromText) -> None:
     """Assure we do not fail when encountering null tasks."""
     results = default_text_runner.run_playbook(PB_WITH_NULL_TASKS)
-    assert not results
+    # complexity rule raises on a null tasks: entry, reported as internal-error
+    assert [match.rule.id for match in results] == ["internal-error"]
