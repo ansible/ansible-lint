@@ -1143,6 +1143,11 @@ def test_document_start(
             "---\nfoo:\nbar:\nitems:\n  -\n  - baz\n",
             id="enabled-without-options",
         ),
+        pytest.param(
+            "{forbid-in-block-mappings: false, forbid-in-flow-mappings: false, forbid-in-block-sequences: true}",
+            "---\nfoo: null\nbar: null\nitems:\n  - null\n  - baz\n",
+            id="sequences-only",
+        ),
     ),
 )
 def test_empty_values(
