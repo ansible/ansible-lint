@@ -453,6 +453,7 @@ def _get_path_to_task_in_tasks_block(
                 task,
                 nested_task_keys,
                 next_task_line_index,
+                last_lineno,
             )
             if subtask_path:
                 # mypy gets confused without this typehint
@@ -487,6 +488,7 @@ def _get_path_to_task_in_nested_tasks_block(
     task: CommentedMap,
     nested_task_keys: set[str],
     next_task_line_index: int | None = None,  # 0-based
+    last_lineno: int | None = None,  # 1-based
 ) -> list[str | int]:
     """Get the path to the task in the given nested tasks block."""
     # loop through the keys in line order
@@ -509,7 +511,11 @@ def _get_path_to_task_in_nested_tasks_block(
         last_lineno_in_block = (
             next_task_key_line_index
             if next_task_key_line_index is not None
-            else next_task_line_index
+            else (
+                next_task_line_index
+                if next_task_line_index is not None
+                else last_lineno
+            )
         )
         subtask_path = _get_path_to_task_in_tasks_block(
             lineno,
