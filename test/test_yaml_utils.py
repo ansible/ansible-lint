@@ -1043,6 +1043,44 @@ def test_get_path_to_task(
 
 
 @pytest.mark.parametrize(
+    ("tasks", "expected_path"),
+    (
+        pytest.param(
+            """[{block: [{debug: {
+    msg: x}}]}], handlers: [{debug: {msg: y}}]""",
+            [0, "tasks", 0, "block", 0],
+            id="block",
+        ),
+        pytest.param(
+            """[{block: [{block: [{debug: {
+    msg: x}}]}]}], handlers: [{debug: {msg: y}}]""",
+            [0, "tasks", 0, "block", 0, "block", 0],
+            id="nested-block",
+        ),
+        pytest.param(
+            """[{block: [{debug: {msg: x}
+    }]}], handlers: [{debug: {msg: y}}]""",
+            [0, "handlers", 0],
+            id="only-closing-brackets",
+        ),
+    ),
+)
+def test_get_path_to_task_flow_style_shared_line(
+    tasks: str,
+    expected_path: list[int | str],
+) -> None:
+    """Check the line where a flow-style block ends and the next key starts."""
+    lintable = Lintable(
+        "playbook.yml",
+        content=f"- {{hosts: localhost, tasks: {tasks}}}\n",
+        kind="playbook",
+    )
+    ruamel_data = ansiblelint.yaml_utils.FormattedYAML().load(lintable.content)
+    path = ansiblelint.yaml_utils.get_path_to_task(lintable, 2, ruamel_data)
+    assert path == expected_path
+
+
+@pytest.mark.parametrize(
     ("file_path", "lineno"),
     (
         pytest.param("examples/playbooks/become.yml", 0, id="1_play_playbook"),
