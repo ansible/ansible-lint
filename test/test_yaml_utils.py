@@ -1281,3 +1281,33 @@ def test_formatted_yaml_preserves_python_tags() -> None:
     assert "format: !!python/name:pymdownx.superfences.fence_code_format\n" in output
     assert "other: !custom value\n" in output
     assert "items: !!python/tuple [1, 2]\n" in output
+
+
+def test_get_path_to_task_in_playbook_block_before_handlers() -> None:
+    """Ensure a block at the end of tasks does not claim lines in handlers."""
+    yaml = ansiblelint.yaml_utils.FormattedYAML()
+    data = yaml.load(
+        "---\n"
+        "- name: Deploy\n"
+        "  hosts: localhost\n"
+        "  tasks:\n"
+        "    - name: Block task\n"
+        "      block:\n"
+        "        - name: Inside block\n"
+        "          ansible.builtin.shell: echo hi\n"
+        "  handlers:\n"
+        "    - name: Restart\n"
+        "      ansible.builtin.shell: echo restarted\n"
+    )
+    assert ansiblelint.yaml_utils._get_path_to_task_in_playbook(11, data) == [
+        0,
+        "handlers",
+        0,
+    ]
+    assert ansiblelint.yaml_utils._get_path_to_task_in_playbook(8, data) == [
+        0,
+        "tasks",
+        0,
+        "block",
+        0,
+    ]
