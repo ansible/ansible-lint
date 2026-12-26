@@ -1,4 +1,5 @@
 """Implementation of NoFreeFormRule."""
+# cspell: ignore PGPASSFILE pgpass
 
 from __future__ import annotations
 
@@ -26,6 +27,11 @@ _TAG_RAW = "no-free-form[raw]"
 _MODULE_COMMAND = "ansible.builtin.command"
 _MODULE_SHELL = "ansible.builtin.shell"
 _MODULE_DNF = "ansible.builtin.dnf"
+_CMD_SHELL_MODULES = {
+    f"{prefix}{name}"
+    for prefix in ("", "ansible.builtin.", "ansible.legacy.")
+    for name in ("command", "shell", "win_command", "win_shell")
+} | {"ansible.windows.win_command", "ansible.windows.win_shell"}
 
 
 class NoFreeFormRule(AnsibleLintRule, TransformMixin):
@@ -38,7 +44,7 @@ class NoFreeFormRule(AnsibleLintRule, TransformMixin):
     version_changed = "6.8.0"
     needs_raw_task = True
     cmd_shell_re = re.compile(
-        r"(chdir|creates|executable|removes|stdin|stdin_add_newline|warn)=",
+        r"(chdir|creates|executable|removes|stdin|stdin_add_newline|strip_empty_ends|warn)=",
     )
     _ids = {
         _TAG_RAW: "Avoid embedding `executable=` inside raw calls, use explicit args dictionary instead.",
@@ -66,7 +72,7 @@ class NoFreeFormRule(AnsibleLintRule, TransformMixin):
         return val
 
     @classmethod
-    def _parse_module_opts(cls, value: str) -> dict[str, Any]:
+    def _parse_module_opts(cls, value: str, target_module: str) -> dict[str, Any]:
         """Parse module opts, falling back to cmd on unbalanced quotes."""
         try:
             parts = split_args(value)  # type: ignore[no-untyped-call]
@@ -74,14 +80,16 @@ class NoFreeFormRule(AnsibleLintRule, TransformMixin):
             return {"cmd": value}
         module_opts: dict[str, Any] = {}
         cmd_parts: list[str] = []
+        is_cmd_shell = target_module in _CMD_SHELL_MODULES
         for part in parts:
             if "=" in part:
                 key, raw_value = part.split("=", 1)
                 if cls._has_unmatched_quote(raw_value):
                     return {"cmd": value}
-                module_opts[key] = cls._normalize_value(raw_value)
-            else:
-                cmd_parts.append(part)
+                if not is_cmd_shell or cls.cmd_shell_re.match(part):
+                    module_opts[key] = cls._normalize_value(raw_value)
+                    continue
+            cmd_parts.append(part)
         if cmd_parts:
             module_opts["cmd"] = " ".join(cmd_parts)
         return module_opts
@@ -145,31 +153,22 @@ class NoFreeFormRule(AnsibleLintRule, TransformMixin):
                         tag=f"{self.id}[raw-non-string]",
                     ),
                 )
-        elif isinstance(action_value, str) and "=" in action_value:
-            fail = False
-            if task["action"].get("__ansible_module__") in (
-                _MODULE_COMMAND,
-                _MODULE_SHELL,
-                "ansible.windows.win_command",
-                "ansible.windows.win_shell",
-                "command",
-                "shell",
-                "win_command",
-                "win_shell",
-            ):
-                if self.cmd_shell_re.search(action_value):
-                    fail = True
-            else:
-                fail = True
-            if fail:
-                results.append(
-                    self.create_matcherror(
-                        message=f"Avoid using free-form when calling module actions. ({action})",
-                        lineno=task.line,
-                        filename=file,
-                        details=action,
-                    ),
-                )
+        elif (
+            isinstance(action_value, str)
+            and "=" in action_value
+            and (
+                action not in _CMD_SHELL_MODULES
+                or self.cmd_shell_re.search(action_value)
+            )
+        ):
+            results.append(
+                self.create_matcherror(
+                    message=f"Avoid using free-form when calling module actions. ({action})",
+                    lineno=task.line,
+                    filename=file,
+                    details=action,
+                ),
+            )
         return results
 
     def transform(
@@ -188,7 +187,7 @@ class NoFreeFormRule(AnsibleLintRule, TransformMixin):
                     k, v = task.popitem(False)
                     # identify module as key and process its value
                     if k == target_module and isinstance(v, str):
-                        module_opts = self._parse_module_opts(v)
+                        module_opts = self._parse_module_opts(v, target_module)
                         task[k] = self._sorted_module_opts(module_opts)
                     else:
                         task[k] = v
@@ -255,25 +254,99 @@ if "pytest" in sys.modules:
         rule.transform(match, _LINTABLE, task)
         assert task[_MODULE_SHELL] == {"cmd": 'chdir=" /tmp echo foo'}
 
-    def test_no_free_form_transform_jinja_with_spaces() -> None:
-        """Test that Jinja expressions with spaces are preserved."""
+    @pytest.mark.parametrize(
+        ("module", "value", "expected"),
+        (
+            (
+                _MODULE_COMMAND,
+                (
+                    "./configure --prefix=/usr/local --with-ssl=/opt/ssl "
+                    "chdir=/usr/src/app creates=/usr/src/app/Makefile"
+                ),
+                {
+                    "cmd": "./configure --prefix=/usr/local --with-ssl=/opt/ssl",
+                    "chdir": "/usr/src/app",
+                    "creates": "/usr/src/app/Makefile",
+                },
+            ),
+            (
+                _MODULE_SHELL,
+                (
+                    "PGPASSFILE=/root/.pgpass pg_dump --format=custom app "
+                    "> /backup/app.dump creates=/backup/app.dump"
+                ),
+                {
+                    "cmd": "PGPASSFILE=/root/.pgpass pg_dump --format=custom app "
+                    "> /backup/app.dump",
+                    "creates": "/backup/app.dump",
+                },
+            ),
+            (
+                "command",
+                "chdir=/tmp tool --chdir=remote name=a=b",
+                {"cmd": "tool --chdir=remote name=a=b", "chdir": "/tmp"},
+            ),
+            (
+                "shell",
+                'FOO="a b" env executable=/bin/bash',
+                {"cmd": 'FOO="a b" env', "executable": "/bin/bash"},
+            ),
+            (
+                "ansible.legacy.command",
+                "tool --out=file strip_empty_ends=no creates=file",
+                {"cmd": "tool --out=file", "strip_empty_ends": "no", "creates": "file"},
+            ),
+            (
+                "win_command",
+                "setup.exe /log=file creates=done",
+                {"cmd": "setup.exe /log=file", "creates": "done"},
+            ),
+            (
+                "ansible.windows.win_command",
+                "setup.exe /log=file chdir=C:/app",
+                {"cmd": "setup.exe /log=file", "chdir": "C:/app"},
+            ),
+            (
+                "win_shell",
+                "$env:FOO=bar; echo $env:FOO removes=old",
+                {"cmd": "$env:FOO=bar; echo $env:FOO", "removes": "old"},
+            ),
+            (
+                "ansible.windows.win_shell",
+                "tool --flag=value creates=done",
+                {"cmd": "tool --flag=value", "creates": "done"},
+            ),
+            (
+                _MODULE_DNF,
+                "name={{ item }} state=latest",
+                {"name": "{{ item }}", "state": "latest"},
+            ),
+            (
+                "ansible.builtin.copy",
+                "content=a=b dest=/tmp/file",
+                {"content": "a=b", "dest": "/tmp/file"},
+            ),
+        ),
+    )
+    def test_no_free_form_transform_module_options(
+        module: str,
+        value: str,
+        expected: dict[str, str],
+    ) -> None:
+        """Keep command arguments intact while extracting module options."""
         from ruamel.yaml.comments import CommentedMap
 
         rule = NoFreeFormRule()
-        task = CommentedMap(
-            {_MODULE_DNF: "name={{ item }} state=latest"},
-        )
+        task = CommentedMap({module: value})
         match = MatchError(
             message="test",
             rule=rule,
-            details=_MODULE_DNF,
+            details=module,
             tag="no-free-form",
         )
 
         rule.transform(match, _LINTABLE, task)
-        assert task[_MODULE_DNF]["name"] == "{{ item }}"
-        assert task[_MODULE_DNF]["state"] == "latest"
-        assert "cmd" not in task[_MODULE_DNF]
+        assert task[module] == expected
 
     def test_no_free_form_transform_unmatched_quote_value() -> None:
         """Test that malformed quoted values fall back to cmd."""
