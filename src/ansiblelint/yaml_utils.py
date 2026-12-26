@@ -448,11 +448,18 @@ def _get_path_to_task_in_tasks_block(
 
         nested_task_keys = set(task.keys()).intersection(set(NESTED_TASK_KEYS))
         if nested_task_keys:
+            subtask_last_lineno = next_task_line_index
+            if next_task_line_index is None:
+                # the last task ends where the block that holds it ends
+                subtask_last_lineno = last_lineno
+                # in flow style, it can also end on the line of the next key
+                if line_index == last_lineno and _has_node_on_line(task, line_index):
+                    subtask_last_lineno = lineno
             subtask_path = _get_path_to_task_in_nested_tasks_block(
                 lineno,
                 task,
                 nested_task_keys,
-                next_task_line_index,
+                subtask_last_lineno,
             )
             if subtask_path:
                 # mypy gets confused without this typehint
@@ -480,6 +487,21 @@ def _get_path_to_task_in_tasks_block(
         prev_task_line_index = task.lc.line
     # line is not part of this tasks block
     return []
+
+
+def _has_node_on_line(node: Any, line_index: int) -> bool:  # 0-based
+    """Check if a key, value or list item inside the given node starts on the line."""
+    if isinstance(node, CommentedMap):
+        children = list(node.values())
+    elif isinstance(node, CommentedSeq):
+        children = list(node)
+    else:
+        return False
+    # positions are (line, col) of a list item, or of a key and then of its value
+    positions = (node.lc.data or {}).values()
+    return any(line_index in position[::2] for position in positions) or any(
+        _has_node_on_line(child, line_index) for child in children
+    )
 
 
 def _get_path_to_task_in_nested_tasks_block(

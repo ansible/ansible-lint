@@ -25,10 +25,12 @@ import copy
 import logging
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
+import yaml
 from ansible.utils.sentinel import Sentinel
 from packaging.version import Version
 
@@ -718,6 +720,23 @@ def test_parse_yaml_linenumbers_rereads_changed_content(tmp_path: Path) -> None:
     second = utils.parse_yaml_linenumbers(lintable)
 
     assert second[0]["name"] == "Uppercase task"  # type: ignore[index]
+
+
+def test_compose_node_with_linenumbers_records_first_line() -> None:
+    """Without libyaml, the line of a task is the line where the task starts."""
+    playbook = Path("examples/playbooks/transform-block-then-handlers.yml")
+    # yaml.SafeLoader is the pure Python loader, also when libyaml is present
+    loader = yaml.SafeLoader(playbook.read_text(encoding="utf-8"))
+    loader.compose_node = partial(  # type: ignore[method-assign]
+        utils._compose_node_with_linenumbers,  # ruff:ignore[private-member-access]
+        loader,
+    )
+    root = loader.get_single_node()
+    assert root is not None
+    sections = {key.value: value for key, value in root.value[0].value}
+    block_task = sections["tasks"].value[0].value[1][1].value[0]
+    handler = sections["handlers"].value[0]
+    assert (block_task.__line__, handler.__line__) == (8, 15)
 
 
 def test_parse_yaml_linenumbers_returns_independent_copies(tmp_path: Path) -> None:

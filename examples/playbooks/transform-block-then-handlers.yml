@@ -1,0 +1,17 @@
+---
+- name: Deploy the app
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Prepare the release
+      block:
+        - name: Count the files
+          ansible.builtin.shell: set -o pipefail && ls | wc -l
+          args:
+            executable: /bin/bash
+          changed_when: true
+          notify: Restart the app
+  handlers:
+    - name: Restart the app
+      ansible.builtin.shell: echo restarted
+      changed_when: false

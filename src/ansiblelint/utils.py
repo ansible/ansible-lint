@@ -1438,14 +1438,13 @@ def _compose_node_with_linenumbers(
     index: int,
 ) -> yaml.nodes.Node:
     """Override for Composer.compose_node that records line numbers."""
-    # the line number where the previous token has ended (plus empty lines)
     node = Composer.compose_node(loader, parent, index)  # type: ignore[no-untyped-call,arg-type,unused-ignore]
     if not isinstance(node, yaml.nodes.Node):
         msg = "Unexpected yaml data."
         raise TypeError(msg)
     if hasattr(loader, "line"):  # pragma: no cover
-        line = loader.line  # type: ignore[attr-defined]
-        node.__line__ = line + 1  # type: ignore[attr-defined]
+        # loader.line is already past the node, so use the line where it starts
+        node.__line__ = node.start_mark.line + 1  # type: ignore[attr-defined]
     return node
 
 
