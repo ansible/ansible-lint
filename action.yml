@@ -86,7 +86,7 @@ runs:
 
     - name: Set up uv
       if: inputs.setup_python == 'true'
-      uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         enable-cache: true
         python-version: ${{ inputs.python_version }}
