@@ -471,6 +471,31 @@ def test_auto_detect_exclude(tmp_path: Path, exclude: str) -> None:
         assert result == [Lintable("bar/playbook.yml", kind="playbook")]
 
 
+@pytest.mark.parametrize(
+    "exclude",
+    ("molecule/*/molecule.yml", "molecule/default/molecule.yml"),
+)
+def test_auto_detect_exclude_nested_file(tmp_path: Path, exclude: str) -> None:
+    """Verify root .gitignore patterns apply to files in nested folders."""
+    with cwd(tmp_path):
+        subprocess.check_output(
+            "git init",
+            stderr=subprocess.STDOUT,
+            text=True,
+            shell=True,
+            cwd=tmp_path,
+        )
+        (tmp_path / "molecule" / "default").mkdir(parents=True)
+        (tmp_path / "bar").mkdir()
+        (tmp_path / "molecule" / "default" / "molecule.yml").touch()
+        (tmp_path / "bar" / "playbook.yml").touch()
+        (tmp_path / ".gitignore").write_text(f".gitignore\n{exclude}\n")
+        options = cli.get_config([])
+        options.cwd = tmp_path
+        result = utils.get_lintables(options)
+        assert result == [Lintable("bar/playbook.yml", kind="playbook")]
+
+
 _DEFAULT_RULEDIRS = [constants.DEFAULT_RULESDIR]
 _CUSTOM_RULESDIR = Path(__file__).parent / "custom_rules"
 _CUSTOM_RULEDIRS = [
