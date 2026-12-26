@@ -27,9 +27,9 @@ Ansible-lint can still update YAML formatting for files that contain skipped
 `yaml[...]` violations. Run without `--fix` if you need to leave those formatting
 details untouched.
 
-If you want Ansible-lint to report YAML syntax violations as warnings, and not
-fatal errors, add tag identifiers to the `warn_list` in your configuration, for
-example:
+Ansible-lint reports rules configured with `level: warning` in your custom
+yamllint configuration as warnings. You can also add tag identifiers to the
+`warn_list` in your Ansible-lint configuration, for example:
 
 ```yaml
 warn_list:

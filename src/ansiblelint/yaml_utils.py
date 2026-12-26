@@ -69,6 +69,7 @@ class CustomYamlLintConfig(YamlLintConfig):
         """Initialize config."""
         super().__init__(content=content, file=file)  # type: ignore[no-untyped-call]
         self.incompatible = ""
+        self.warning_tags: list[str] = []
 
 
 def deannotate(data: Any) -> Any:
@@ -114,6 +115,12 @@ def _load_custom_yamllint_config(
                 file,
             )
             custom_config = CustomYamlLintConfig(file=str(file))
+            # Collect warnings before extending with our bundled defaults.
+            custom_config.warning_tags = [
+                f"yaml[{rule}]"
+                for rule, settings in custom_config.rules.items()
+                if settings and settings.get("level") == "warning"
+            ]
             custom_config.extend(config)  # type: ignore[no-untyped-call]
             config = custom_config
             loaded_file = file
