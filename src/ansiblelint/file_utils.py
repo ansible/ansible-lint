@@ -650,51 +650,51 @@ def get_all_files(
     """Recursively retrieve all files from given folders."""
     all_files: list[Path] = []
     exclude_paths = [] if exclude_paths is None else exclude_paths
+    base_spec = pathspec.GitIgnoreSpec.from_lines(
+        [
+            ".ansible",
+            ".git",
+            ".tox",
+            ".mypy_cache",
+            "__pycache__",
+            ".DS_Store",
+            ".coverage",
+            ".pytest_cache",
+            ".ruff_cache",
+            *exclude_paths,
+        ],
+    )
 
-    def is_excluded(path_to_check: Path) -> bool:
+    def is_excluded(path_to_check: Path, specs: list[pathspec.GitIgnoreSpec]) -> bool:
         """Check if a file is exclude by current specs."""
         return any(
             spec.match_file(pathspec.util.append_dir_sep(path_to_check))
-            for spec in pathspecs
+            for spec in specs
         )
 
-    for path in paths:
-        pathspecs = [
-            pathspec.GitIgnoreSpec.from_lines(
-                [
-                    ".ansible",
-                    ".git",
-                    ".tox",
-                    ".mypy_cache",
-                    "__pycache__",
-                    ".DS_Store",
-                    ".coverage",
-                    ".pytest_cache",
-                    ".ruff_cache",
-                    *exclude_paths,
-                ],
-            ),
-        ]
+    def collect(path: Path, inherited_specs: list[pathspec.GitIgnoreSpec]) -> None:
+        if path.is_file():
+            all_files.append(path)
+            return
+        specs = [base_spec, *inherited_specs]
         gitignore = path / ".gitignore"
         if gitignore.exists():
             with gitignore.open(encoding="UTF-8") as f:
                 _logger.info("Loading ignores from %s", gitignore)
-                pathspecs.append(
+                specs.append(
                     pathspec.GitIgnoreSpec.from_lines(f.read().splitlines()),
                 )
 
-        # Iterate over all items in the directory
-        if path.is_file():
-            all_files.append(path)
-        else:
-            for item in sorted(path.iterdir()):
-                if is_excluded(item):
-                    _logger.debug("Excluded: %s", item)
-                    continue
-                if item.is_file():
-                    all_files.append(item)
-                # If it's a directory, recursively call the function
-                elif item.is_dir():
-                    all_files.extend(get_all_files(item, exclude_paths=exclude_paths))
+        for item in sorted(path.iterdir()):
+            if is_excluded(item, specs):
+                _logger.debug("Excluded: %s", item)
+                continue
+            if item.is_file():
+                all_files.append(item)
+            elif item.is_dir():
+                collect(item, specs)
+
+    for path in paths:
+        collect(path, [])
 
     return all_files
