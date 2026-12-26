@@ -75,6 +75,28 @@ def test_app_profile_skip_list_merged(tmp_path: Path) -> None:
     assert "name[casing]" in options.skip_list
 
 
+def test_app_yamllint_warnings(tmp_path: Path) -> None:
+    """Honor custom yamllint warning levels alongside the Ansible warn list."""
+    from ansiblelint.app import App
+    from ansiblelint.config import Options
+
+    config = tmp_path / ".yamllint"
+    config.write_text(
+        "rules:\n  line-length:\n    level: warning\n  truthy: disable\n",
+        encoding="utf-8",
+    )
+    options = Options()
+    options.project_dir = str(tmp_path)
+    options.cache_dir = tmp_path / ".cache"
+    options.cache_dir.mkdir()
+    options.yamllint_file = config
+    options.warn_list = ["yaml[braces]"]
+
+    App(options)
+
+    assert options.warn_list == ["yaml[braces]", "yaml[line-length]"]
+
+
 def test_app_fixed_violations_coverage(tmp_path: Path) -> None:
     """Directly test App.report_outcome to get coverage on RC.FIXED_VIOLATIONS."""
     from ansiblelint.app import App
