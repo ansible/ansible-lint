@@ -20,7 +20,7 @@ try:
         AnsibleBaseYAMLObject,  # pyright: ignore[reportRedeclaration]
     )
 
-    TrustedAsTemplate = None
+    TrustedAsTemplate = Origin = None
 
     class AnsibleTemplateSyntaxError:
         """Fake class introduced in 2.19."""
@@ -30,6 +30,7 @@ try:
 except ImportError:  # pragma: no cover
     # cspell: ignore datatag
     from ansible._internal._datatag._tags import (  # type: ignore[assignment]
+        Origin,
         TrustedAsTemplate,
     )
     from ansible._internal._yaml._constructor import (  # pyright: ignore[reportMissingImports] # pylint: disable=import-error,no-name-in-module
@@ -57,6 +58,7 @@ __all__ = [
     "AnsibleTemplateSyntaxError",
     "AnsibleUnicode",
     "AnsibleVaultEncryptedUnicode",
+    "Origin",
     "TrustedAsTemplate",
     "ansible_error_format",
 ]

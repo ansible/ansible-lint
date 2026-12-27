@@ -74,6 +74,10 @@ class App:
 
         self.yamllint_config = load_yamllint_config(options.yamllint_file)
 
+        # Playbooks that passed the syntax-check phase, so resolving an
+        # import_playbook does not run the same syntax check again.
+        self.syntax_check_passed: set[Path] = set()
+
     def render_matches(self, matches: list[MatchError]) -> None:
         """Display given matches (if they are not fixed)."""
         matches = [match for match in matches if not match.fixed]

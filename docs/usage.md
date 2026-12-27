@@ -25,6 +25,47 @@ the `GITHUB_ACTIONS=true` and `GITHUB_WORKFLOW=...` variables.
 [annotation]:
   https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions#setting-an-error-message
 
+### Shell completion
+
+Ansible-lint supports tab completion of its command line options through the
+optional [argcomplete] package. Install it the same way you installed
+Ansible-lint.
+
+If you installed Ansible-lint with `pip3`:
+
+```bash
+pip3 install argcomplete
+```
+
+If you installed Ansible-lint with `pipx`:
+
+```bash
+pipx inject --include-apps ansible-lint argcomplete
+```
+
+If you installed Ansible-lint with `dnf`:
+
+```bash
+dnf install python3-argcomplete
+```
+
+To enable completion for `ansible-lint` only, add this line to your `~/.bashrc`:
+
+```bash
+eval "$(register-python-argcomplete ansible-lint)"
+```
+
+To enable completion for every argcomplete-aware command at once, run:
+
+```bash
+activate-global-python-argcomplete --user
+```
+
+This writes a completion file to a user location. Start a new shell for the
+change to take effect. For other shells, see the [argcomplete] documentation.
+
+[argcomplete]: https://kislyuk.github.io/argcomplete/
+
 ## Caching
 
 For optimal performance, Ansible-lint creates caches with installed roles and

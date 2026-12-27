@@ -1,0 +1,15 @@
+---
+# Values marked with !unsafe are skipped, but invalid templates next to them
+# are still reported. https://github.com/ansible/ansible-lint/issues/4647
+- name: Fixture for jinja[invalid] next to !unsafe values
+  hosts: localhost
+  vars:
+    go_template: &go_template !unsafe "{{ $labels.instance }}"
+  tasks:
+    - name: Unsafe value reused through a YAML anchor
+      ansible.builtin.debug:
+        msg: *go_template
+
+    - name: Invalid template without !unsafe
+      ansible.builtin.debug:
+        msg: "{{ $labels.instance }}"
