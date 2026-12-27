@@ -46,7 +46,6 @@ class App:
         if options.profile:
             options.skip_list.extend(PROFILES[options.profile].get("skip_list", []))
         options.skip_list = _sanitize_list_options(options.skip_list)
-        options.warn_list = _sanitize_list_options(options.warn_list)
 
         self.options = options
 
@@ -73,6 +72,9 @@ class App:
         from ansiblelint.yaml_utils import load_yamllint_config
 
         self.yamllint_config = load_yamllint_config(options.yamllint_file)
+        options.warn_list = _sanitize_list_options(
+            [*options.warn_list, *self.yamllint_config.warning_tags],
+        )
 
         # Playbooks that passed the syntax-check phase, so resolving an
         # import_playbook does not run the same syntax check again.
