@@ -117,7 +117,10 @@ class ValidateSchemaRule(AnsibleLintRule):
         data: MutableMapping[str, Any],
     ) -> list[MatchError]:
         """Retrieve all matches related to fields for the given data block."""
-        results = []
+        results: list[MatchError] = []
+        # field_checks runs ansible-doc to list the become plugins, which is slow.
+        if "become_method" not in data:
+            return results
         kind = "tasks" if not file else file.kind
         for key, values in self.field_checks.items():
             if key in data:
@@ -405,6 +408,24 @@ if "pytest" in sys.modules:
             assert result.filename.endswith(file)
             assert re.match(expected[idx], result.message)
             assert result.tag == f"schema[{expected_kind}]"
+
+    def test_become_plugins_listed_on_demand(
+        config_options: Options,
+        app: App,
+    ) -> None:
+        """Check that become plugins are not listed when no become_method is used."""
+        rule = ValidateSchemaRule()
+        rules = RulesCollection(app=app, options=config_options)
+        rules.register(rule)
+
+        Runner(Lintable("examples/playbooks/become.yml"), rules=rules).run()
+        assert not rule._field_checks  # ruff:ignore[private-member-access]
+
+        Runner(
+            Lintable("examples/playbooks/rule-schema-become-method-pass.yml"),
+            rules=rules,
+        ).run()
+        assert rule._field_checks  # ruff:ignore[private-member-access]
 
     @pytest.mark.parametrize(
         ("file", "expected_kind", "expected_tag", "count"),
