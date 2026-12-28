@@ -19,11 +19,11 @@ class KnownError:
 
 if ansible_error_format == 1:
     _ansible_error_prefix = "ERROR! "
-    _ansible_error_detail = r"\n\nThe error appears to be in '(?P<filename>[\w\/\.\-]+)': line (?P<line>\d+), column (?P<column>\d+)"
+    _ansible_error_detail = r"\n\nThe error appears to be in '(?P<filename>[^\n]+?)': line (?P<line>\d+), column (?P<column>\d+)"
 elif ansible_error_format == 2:  # 2.19 with data tagging
     _ansible_error_prefix = r"\[ERROR\]: "
     _ansible_error_detail = (
-        r"\nOrigin: (?P<filename>[\w\/\.\-]+):(?P<line>\d+):(?P<column>\d+)"
+        r"\nOrigin: (?P<filename>[^\n]+?):(?P<line>\d+):(?P<column>\d+)"
     )
 else:  # pragma: no cover
     msg = f"Unsupported ansible_error_format: {ansible_error_format}"
@@ -57,7 +57,7 @@ OUTPUT_PATTERNS = (
     KnownError(
         tag="malformed",
         regex=re.compile(
-            rf"^(statically imported: (?P<filename>[\w\/\.\-]+)\n)?{_ansible_error_prefix}(?P<title>A malformed block was encountered while loading (?:a )?block[^\n]*)",
+            rf"^(statically imported: (?P<filename>[^\n]+?)\n)?{_ansible_error_prefix}(?P<title>A malformed block was encountered while loading (?:a )?block[^\n]*)",
             re.MULTILINE | re.DOTALL | re.DOTALL,
         ),
     ),
@@ -89,7 +89,7 @@ OUTPUT_PATTERNS = (
     # KnownError(
     #     tag="specific",
     #     regex=re.compile(
-    #         r"^\[ERROR\]: (?P<title>[^\n]*)\nOrigin: (?P<filename>[\w\/\.\-]+):(?P<line>\d+):(?P<column>\d+)",
+    #         r"^\[ERROR\]: (?P<title>[^\n]*)\nOrigin: (?P<filename>[^\n]+?):(?P<line>\d+):(?P<column>\d+)",
     #         re.MULTILINE | re.DOTALL | re.DOTALL,
     #     ),
     # ),
