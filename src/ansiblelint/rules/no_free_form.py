@@ -84,9 +84,9 @@ class NoFreeFormRule(AnsibleLintRule, TransformMixin):
         for part in parts:
             if "=" in part:
                 key, raw_value = part.split("=", 1)
-                if cls._has_unmatched_quote(raw_value):
-                    return {"cmd": value}
                 if not is_cmd_shell or cls.cmd_shell_re.match(part):
+                    if cls._has_unmatched_quote(raw_value):
+                        return {"cmd": value}
                     module_opts[key] = cls._normalize_value(raw_value)
                     continue
             cmd_parts.append(part)
@@ -348,25 +348,45 @@ if "pytest" in sys.modules:
         rule.transform(match, _LINTABLE, task)
         assert task[module] == expected
 
-    def test_no_free_form_transform_unmatched_quote_value() -> None:
-        """Test that malformed quoted values fall back to cmd."""
+    @pytest.mark.parametrize(
+        ("module", "value", "expected"),
+        (
+            (
+                _MODULE_COMMAND,
+                'name="foo"bar chdir=/tmp',
+                {"cmd": 'name="foo"bar', "chdir": "/tmp"},
+            ),
+            (
+                _MODULE_COMMAND,
+                'chdir="/tmp"bar echo foo',
+                {"cmd": 'chdir="/tmp"bar echo foo'},
+            ),
+            (
+                _MODULE_DNF,
+                'name="foo"bar state=latest',
+                {"cmd": 'name="foo"bar state=latest'},
+            ),
+        ),
+    )
+    def test_no_free_form_transform_unmatched_quote_value(
+        module: str,
+        value: str,
+        expected: dict[str, str],
+    ) -> None:
+        """Test that malformed quoted module option values fall back to cmd."""
         from ruamel.yaml.comments import CommentedMap
 
         rule = NoFreeFormRule()
-        task = CommentedMap(
-            {_MODULE_COMMAND: 'name="foo"bar chdir=/tmp'},
-        )
+        task = CommentedMap({module: value})
         match = MatchError(
             message="test",
             rule=rule,
-            details=_MODULE_COMMAND,
+            details=module,
             tag="no-free-form",
         )
 
         rule.transform(match, _LINTABLE, task)
-        assert task[_MODULE_COMMAND] == {
-            "cmd": 'name="foo"bar chdir=/tmp',
-        }
+        assert task[module] == expected
 
     def test_no_free_form_transform_raw_unbalanced_executable() -> None:
         """Test raw transform fallback when executable value is unbalanced."""
