@@ -199,6 +199,10 @@ def test_validate_sarif_schema(
         assert result["level"] == SarifFormatter.get_sarif_result_severity_level(
             sarif_formatter_matches[i],
         )
+        if sarif_formatter_matches[i].ignored:
+            assert result["suppressions"] == [{"kind": "external"}]
+        else:
+            assert "suppressions" not in result
     assert sarif["runs"][0]["originalUriBaseIds"][SarifFormatter.BASE_URI_ID]["uri"]
     assert results[0]["message"]["text"] == sarif_formatter_matches[0].details
     assert results[1]["message"]["text"] == sarif_formatter_matches[1].message

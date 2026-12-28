@@ -310,6 +310,10 @@ class SarifFormatter(BaseFormatter[Any]):
             result["locations"][0]["physicalLocation"]["region"]["startColumn"] = (
                 match.column
             )
+        if match.ignored:
+            # "external" means suppressed outside of the source file, which is
+            # what an entry in the ignore file does.
+            result["suppressions"] = [{"kind": "external"}]
         return result
 
     @staticmethod

@@ -455,6 +455,28 @@ def test_apply_rerun_outcome() -> None:
     assert result.matches == []
 
 
+def test_handle_warn_list_rerun_keeps_ignored() -> None:
+    """A refreshed match must stay ignored when the ignore file lists it."""
+    from ansiblelint.__main__ import _handle_warn_list_rerun
+
+    match = _yaml_line_length_match()
+    match.ignored = True
+    result = LintResult([match], {match.lintable})
+    refreshed = _yaml_line_length_match()
+    refreshed.lineno = match.lineno + 1
+
+    assert _handle_warn_list_rerun(
+        0,
+        match,
+        LintResult([refreshed], set()),
+        result,
+        ["yaml[line-length]"],
+        set(),
+    )
+    assert result.matches[0] is refreshed
+    assert result.matches[0].ignored
+
+
 def test_handle_warn_list_rerun_retains_when_no_refresh_match() -> None:
     """warn_list matches must stay when rerun finds no same-tag refresh."""
     from ansiblelint.__main__ import _handle_warn_list_rerun
