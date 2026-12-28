@@ -156,3 +156,18 @@ def test_load_ignore_txt_invalid_tags(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.chdir(temporary_directory)
         with pytest.raises(RuntimeError, match="Unable to parse line"):
             load_ignore_txt()
+
+
+def test_load_ignore_txt_missing_rule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test load_ignore_txt with a path that has no rule after it."""
+    (tmp_path / IGNORE_FILE.default).write_text("playbook2.yml\n", encoding="utf-8")
+
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(RuntimeError) as exc:
+        load_ignore_txt()
+    assert (
+        str(exc.value)
+        == f"Unable to parse line 'playbook2.yml' from {IGNORE_FILE.default} file."
+    )
