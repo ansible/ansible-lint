@@ -241,6 +241,38 @@ def test_config_failure(base_arguments: list[str], config_file: str) -> None:
         cli.get_config([*base_arguments, "-c", config_file])
 
 
+@pytest.mark.parametrize(
+    ("content", "message"),
+    (
+        pytest.param(
+            "skip_list: [name\nfoo: bar\n",
+            "did not find expected ',' or ']'",
+            id="syntax",
+        ),
+        pytest.param(
+            'skip_list: ["\x01"]\n',
+            "control characters are not allowed",
+            id="character",
+        ),
+    ),
+)
+def test_config_not_yaml(
+    base_arguments: list[str],
+    content: str,
+    message: str,
+    tmp_path: Path,
+) -> None:
+    """Ensure a config file that is not valid YAML gives an error, not a traceback."""
+    config_file = tmp_path / "config.yml"
+    config_file.write_text(content, encoding="utf-8")
+    with (
+        patch("ansiblelint.cli.console_stderr.print") as mock_print,
+        pytest.raises(SystemExit, match=r"^3$"),
+    ):
+        cli.get_config([*base_arguments, "-c", str(config_file)])
+    assert message in mock_print.call_args[0][0]
+
+
 def test_extra_vars_loaded(base_arguments: list[str]) -> None:
     """Ensure ``extra_vars`` option is loaded from file config."""
     config = cli.get_config(

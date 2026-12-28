@@ -25,7 +25,7 @@ from ansiblelint.file_utils import (
     find_project_root,
     normpath,
 )
-from ansiblelint.loaders import IGNORE_FILE
+from ansiblelint.loaders import IGNORE_FILE, YAMLError
 from ansiblelint.output import console_stderr
 from ansiblelint.schemas.main import validate_file_schema
 from ansiblelint.yaml_utils import clean_json
@@ -120,7 +120,11 @@ def load_config(
         base_kind="text/yaml",
     )
 
-    for error in validate_file_schema(config_lintable):
+    try:
+        errors = validate_file_schema(config_lintable)
+    except YAMLError as exc:
+        errors = [str(exc)]
+    for error in errors:
         _fatal_config_error(f"Invalid configuration file {config_path}. {error}")
 
     config = clean_json(config_lintable.data)
