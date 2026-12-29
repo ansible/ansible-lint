@@ -249,6 +249,8 @@ def _handle_warn_list_rerun(
     if candidates:
         best = min(candidates, key=lambda item: abs(item.lineno - match.lineno))
         claimed.add((best.tag, best.filename, best.lineno))
+        # same file and tag, so the ignore file has the same say on both
+        best.ignored = match.ignored
         result.matches[idx] = best
         _logger.debug("Still warned: %s", best)
     else:
