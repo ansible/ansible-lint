@@ -119,15 +119,26 @@ class AnnotationsFormatter(BaseFormatter):  # type: ignore[type-arg]
     Supported levels: debug, warning, error
     """
 
+    @staticmethod
+    def _escape_data(value: str) -> str:
+        """Escape a workflow command data value."""
+        return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+    @classmethod
+    def _escape_property(cls, value: str) -> str:
+        """Escape a workflow command property value."""
+        return cls._escape_data(value).replace(":", "%3A").replace(",", "%2C")
+
     def apply(self, match: MatchError) -> str:
         """Prepare a match instance for reporting as a GitHub Actions annotation."""
-        file_path = self._format_path(match.filename or "")
+        file_path = self._escape_property(str(self._format_path(match.filename or "")))
         line_num = match.lineno
-        severity = match.rule.severity
-        violation_details = self.escape(match.message)
+        severity = self._escape_property(match.rule.severity)
+        violation_details = self._escape_data(match.message)
         col = f",col={match.column}" if match.column else ""
+        title = self._escape_property(match.tag)
         return (
-            f"::{match.level} file={file_path},line={line_num}{col},severity={severity},title={match.tag}"
+            f"::{match.level} file={file_path},line={line_num}{col},severity={severity},title={title}"
             f"::{violation_details}"
         )
 
