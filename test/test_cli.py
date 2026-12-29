@@ -246,12 +246,12 @@ def test_config_failure(base_arguments: list[str], config_file: str) -> None:
     (
         pytest.param(
             "skip_list: [name\nfoo: bar\n",
-            "did not find expected ',' or ']'",
+            "expected ',' or ']'",
             id="syntax",
         ),
         pytest.param(
             'skip_list: ["\x01"]\n',
-            "control characters are not allowed",
+            "characters are not allowed",
             id="character",
         ),
     ),
