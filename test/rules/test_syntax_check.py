@@ -1,5 +1,6 @@
 """Tests for syntax-check rule."""
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -100,3 +101,23 @@ def test_syntax_check_role(default_rules_collection: RulesCollection) -> None:
     assert result[0].filename == "examples/roles/invalid_due_syntax/tasks/main.yml"
     assert result[0].tag == "syntax-check[specific]"
     assert result[0].message == "no module/action detected in task."
+
+
+def test_syntax_check_file_name_with_space(
+    default_rules_collection: RulesCollection,
+    tmp_path: Path,
+) -> None:
+    """Validate that a syntax error is reported on a file with a space in its name."""
+    playbook = tmp_path / "my playbook.yml"
+    playbook.write_text(
+        "---\n- name: Test\n  hosts: localhost\n  tasks:\n    - name: Test\n",
+        encoding="utf-8",
+    )
+    lintable = Lintable(playbook, kind="playbook")
+
+    result = Runner(lintable, rules=default_rules_collection).run()
+
+    assert len(result) == 1, result
+    assert result[0].tag == "syntax-check[specific]"
+    assert result[0].filename.endswith("my playbook.yml")
+    assert result[0].lineno == 5
