@@ -101,8 +101,8 @@ def _parse_ignore_file(
                 rule = fields[1]
                 qualifiers = fields[2] if len(fields) == 3 else ""
                 result[path].add(get_ignore_rule(rule, qualifiers))
-            except ValueError as exc:  # pragma: no cover
-                msg = f"Unable to parse line '{line}' from {ignore_file} file."
+            except (IndexError, ValueError) as exc:
+                msg = f"Unable to parse line '{entry}' from {ignore_file} file."
                 raise RuntimeError(msg) from exc
 
 
