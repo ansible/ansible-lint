@@ -26,7 +26,7 @@ import pytest
 from ansiblelint.app import App
 from ansiblelint.errors import MatchError
 from ansiblelint.file_utils import Lintable
-from ansiblelint.formatters import Formatter
+from ansiblelint.formatters import AnnotationsFormatter, Formatter
 from ansiblelint.rules import AnsibleLintRule, RulesCollection
 
 # pylint: disable=redefined-outer-name
@@ -103,3 +103,22 @@ def test_dict_format_line(
         rule=formatter_rule,
     )
     formatter.apply(match)
+
+
+def test_annotations_formatter_escapes_workflow_command(
+    formatter_rule: AnsibleLintRule,
+) -> None:
+    """Messages and paths must not break or inject workflow commands."""
+    match = MatchError(
+        message="100% bad\n::error::injected",
+        lineno=3,
+        lintable=Lintable("a,b:c.yml", content=""),
+        rule=formatter_rule,
+    )
+    result = AnnotationsFormatter(
+        pathlib.Path.cwd(),
+        display_relative_path=False,
+    ).apply(match)
+    assert "file=a%2Cb%3Ac.yml" in result
+    assert result.endswith("::100%25 bad%0A::error::injected")
+    assert "\n" not in result
