@@ -81,6 +81,14 @@
       ansible.builtin.debug:
         msg: "IP is {{ foo | ansible.utils.ipaddr('address') }}"
 
+    - name: Bug https://github.com/ansible/ansible-lint/issues/4579
+      ansible.builtin.debug:
+        msg: "{{ network }}"
+      vars:
+        network: "{{ item.subnet | ansible.utils.ipaddr('network') }}"
+      loop:
+        - subnet: 192.0.2.4/24
+
     - name: "Bug https://github.com/ansible/ansible-lint/issues/3155"
       ansible.builtin.debug:
         msg: "Is changed:{{ date_cmd is changed }}"

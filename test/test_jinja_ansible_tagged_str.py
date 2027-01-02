@@ -53,10 +53,23 @@ class TestAnsibleTaggedStrErrorHandling:
             # ChainableUndefined errors (vpn issue)
             ('can only concatenate list (not "ChainableUndefined") to list', True),
             ('can only concatenate str (not "ChainableUndefined") to str', True),
+            # Undefined values passed to filters, such as ansible.utils.ipaddr
+            (
+                "Unrecognized type <<class 'ansible.template.AnsibleUndefined'>> for ipaddr filter <value>",
+                True,
+            ),
+            (
+                "Unrecognized type <<class 'ansible.template.native_helpers.AnsibleUndefined'>> for ipaddr filter <value>",
+                True,
+            ),
             # Other known patterns
             ("Unexpected templating type error occurred on", True),
             ("Object of type method is not JSON serializable", True),
             # Legitimate errors that should NOT be ignored
+            (
+                "Unrecognized type <<class 'dict'>> for ipaddr filter <value>",
+                False,
+            ),
             ('can only concatenate list (not "int") to list', False),
             ("TemplateSyntaxError: unexpected char '!' at 5", False),
         ),

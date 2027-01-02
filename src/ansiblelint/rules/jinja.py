@@ -65,7 +65,7 @@ ignored_re = re.compile(
             r"^Error in (.*)is undefined$",
             r"^Mandatory variable (.*) not defined.$",
             r"is undefined",
-            r"Unrecognized type <<class 'ansible.template.AnsibleUndefined'>> for (.*) filter <value>$",
+            r"Unrecognized type <<class 'ansible\.template\.(native_helpers\.)?AnsibleUndefined'>> for (.*) filter <value>$",
             # https://github.com/ansible/ansible-lint/issues/3155
             r"^The '(.*)' test expects a dictionary$",
             # https://github.com/ansible/ansible-lint/issues/4338
